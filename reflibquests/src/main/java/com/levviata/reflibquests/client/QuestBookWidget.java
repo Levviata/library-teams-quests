@@ -237,6 +237,12 @@ final class QuestBookWidget extends Widget {
     private double anchorX;
     private double anchorY;
 
+    /** The chapter the carried items were picked up in; the one on screen may be another by the time they are placed. */
+    private String moveFrom = "";
+
+    /** The chapter and group rows of the chapter list, which stay clickable while something is carried. */
+    private final List<Hit> carryHits = new ArrayList<>();
+
     /** The other quests and pictures that move along with the picked-up one. Locked pictures are never in here. */
     private final List<Quest> moveGroup = new ArrayList<>();
     private final List<String> moveImages = new ArrayList<>();
@@ -280,6 +286,7 @@ final class QuestBookWidget extends Widget {
 
     private void startQuestMove(Quest q) {
         playClick();
+        moveFrom = chapterId;
         movingQuest = q;
         movingImage = "";
         movingLink = "";
@@ -302,6 +309,7 @@ final class QuestBookWidget extends Widget {
         movingQuest = null;
         movingImage = "";
         movingLink = linkId;
+        moveFrom = chapterId;
         anchorX = node.x;
         anchorY = node.y;
         ghostX = node.x;
@@ -345,6 +353,7 @@ final class QuestBookWidget extends Widget {
         movingQuest = null;
         movingLink = "";
         movingImage = target.id();
+        moveFrom = chapterId;
         anchorX = target.raw().getDouble("x", 0);
         anchorY = target.raw().getDouble("y", 0);
         ghostX = anchorX;
@@ -424,11 +433,13 @@ final class QuestBookWidget extends Widget {
             return;
         }
         playClick();
-        if (ghostX == anchorX && ghostY == anchorY) {
+        QuestBook book = ClientQuests.book();
+        Chapter target = book == null ? null : currentChapter(book);
+        Chapter chapter = book == null ? null : carrySource(book, target);
+        boolean across = target != null && chapter != null && !target.id.equals(chapter.id);
+        if (!across && ghostX == anchorX && ghostY == anchorY) {
             return;
         }
-        QuestBook book = ClientQuests.book();
-        Chapter chapter = book == null ? null : currentChapter(book);
         double dx = ghostX - anchorX;
         double dy = ghostY - anchorY;
         List<DataNode> questMoves = new ArrayList<>();
@@ -462,7 +473,10 @@ final class QuestBookWidget extends Widget {
                 imageMoves.add(placed(id, img.raw().getDouble("x", 0) + dx, img.raw().getDouble("y", 0) + dy));
             }
         }
-        if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && q != null) {
+        if (across) {
+            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves))
+                    .with("links", new DataNode.Lst(linkMoves)).with("free", free).with("chapter", target.id));
+        } else if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && q != null) {
             send("move_quest", args("id", q.id, "x", q.x + dx, "y", q.y + dy, "free", free));
         } else if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && imageMoves.size() == 1 && linkMoves.isEmpty()) {
             DataNode.Compound m = (DataNode.Compound) imageMoves.get(0);
@@ -805,7 +819,14 @@ final class QuestBookWidget extends Widget {
         return pasting ? ghostY - pasteMinY : ghostY - anchorY;
     }
 
-    private List<Quest> previewQuests(QuestBook book, Chapter chapter) {
+    /** The chapter the carried items are still in, or the one on screen when that chapter is gone. */
+    private Chapter carrySource(QuestBook book, Chapter viewed) {
+        Chapter c = book.chapter(moveFrom);
+        return c != null ? c : viewed;
+    }
+
+    private List<Quest> previewQuests(QuestBook book, Chapter viewed) {
+        Chapter chapter = pasting ? viewed : carrySource(book, viewed);
         List<Quest> out = new ArrayList<>();
         if (pasting) {
             for (String id : pasteQuests) {
@@ -815,13 +836,8 @@ final class QuestBookWidget extends Widget {
                 }
             }
             for (String id : pasteLinks) {
-                Definitions.QuestLink l = findLink(book, id);
-                Quest orig = l == null ? null : book.quest(l.linkedQuest());
-                if (orig != null) {
-                    // The preview of a link sits where the link is, not where its quest is.
-                    Quest at = com.levviata.reflibquests.model.DeepCopy.quest(orig, orig.id);
-                    at.x = l.x();
-                    at.y = l.y();
+                Quest at = linkPreview(book, id);
+                if (at != null) {
                     out.add(at);
                 }
             }
@@ -832,13 +848,13 @@ final class QuestBookWidget extends Widget {
         }
         moveGroup.stream().filter(chapter.quests::contains).forEach(out::add);
         if (!movingLink.isEmpty()) {
-            Quest anchor = linkNode(movingLink);
+            Quest anchor = chapter == viewed ? linkNode(movingLink) : linkPreview(book, movingLink);
             if (anchor != null) {
                 out.add(anchor);
             }
         }
         for (String id : moveLinks) {
-            Quest node = linkNode(id);
+            Quest node = chapter == viewed ? linkNode(id) : linkPreview(book, id);
             if (node != null) {
                 out.add(node);
             }
@@ -846,7 +862,21 @@ final class QuestBookWidget extends Widget {
         return out;
     }
 
-    private List<Definitions.ChapterImage> previewImages(QuestBook book, Chapter chapter) {
+    /** A stand-in for a link that is not drawn right now: its quest, placed where the link is. */
+    private Quest linkPreview(QuestBook book, String linkId) {
+        Definitions.QuestLink l = findLink(book, linkId);
+        Quest orig = l == null ? null : book.quest(l.linkedQuest());
+        if (orig == null) {
+            return null;
+        }
+        Quest at = com.levviata.reflibquests.model.DeepCopy.quest(orig, orig.id);
+        at.x = l.x();
+        at.y = l.y();
+        return at;
+    }
+
+    private List<Definitions.ChapterImage> previewImages(QuestBook book, Chapter viewed) {
+        Chapter chapter = pasting ? viewed : carrySource(book, viewed);
         List<Definitions.ChapterImage> out = new ArrayList<>();
         if (pasting) {
             for (String id : pastePictures) {
@@ -1167,6 +1197,7 @@ final class QuestBookWidget extends Widget {
     @Override
     protected void drawSelf(int mouseX, int mouseY, float partialTicks) {
         hits.clear();
+        carryHits.clear();
         itemSlots.clear();
         tableSlots.clear();
         FontRenderer fr = mc().fontRenderer;
@@ -1787,7 +1818,7 @@ final class QuestBookWidget extends Widget {
                         }
                     }),
                     new MenuItem("Copy ID", "", "lib:info", false, () -> GuiScreen.setClipboardString(gid)));
-            hits.add(new Hit(row, () -> {
+            Hit groupHit = new Hit(row, () -> {
                 if (!parentId.isEmpty()) {
                     chapterId = parentId;
                     selectedQuest = "";
@@ -1795,7 +1826,9 @@ final class QuestBookWidget extends Widget {
                 if (!EXPANDED_GROUPS.remove(gid)) {
                     EXPANDED_GROUPS.add(gid);
                 }
-            }, null, groupMenu));
+            }, null, groupMenu);
+            hits.add(groupHit);
+            carryHits.add(groupHit);
             if (isEditing()) {
                 Rect plus = new Rect(row.x() + row.width() - 12 - (listBar != null ? com.levviata.reflib.gui.Metrics.SCROLL_W + 3 : 0), row.y() + 3, 10, 10);
                 if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", plus.x() - 1, plus.y() - 1, 12, 12, 0xFFFFFFFF)) {
@@ -1945,10 +1978,12 @@ final class QuestBookWidget extends Widget {
         }
         final String id = c.id;
         Runnable rightClick = !isEditing() ? null : () -> chapterMenu(c);
-        hits.add(new Hit(row, () -> {
+        Hit chapterHit = new Hit(row, () -> {
             chapterId = id;
             selectedQuest = "";
-        }, null, rightClick));
+        }, null, rightClick);
+        hits.add(chapterHit);
+        carryHits.add(chapterHit);
         if (isEditing() && c.quests.isEmpty()) {
             Rect cross = new Rect(row.x() + row.width() - 14 - barRoom - (alert ? 10 : 0), row.y() + 2, 10, 10);
             Ui.xIcon(cross.x(), cross.y(), 10);
@@ -5861,6 +5896,17 @@ final class QuestBookWidget extends Widget {
             return true;
         }
         if (moving()) {
+            // A left click in the chapter list changes chapter without letting go of what is carried.
+            if (button == 0 && !pasting && listRect().contains(mouseX, mouseY)) {
+                for (Hit h : carryHits) {
+                    if (h.rect().contains(mouseX, mouseY)) {
+                        playClick();
+                        h.action().run();
+                        break;
+                    }
+                }
+                return true;
+            }
 
             endMove(button == 0 || button == 2);
             if (button == 1) {

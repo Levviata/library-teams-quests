@@ -7,6 +7,7 @@ package com.levviata.reflibquests.api;
 
 import java.util.UUID;
 
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.fml.common.eventhandler.Event;
 
 public final class QuestEvents {
@@ -91,6 +92,66 @@ public final class QuestEvents {
 
         public String getChapterId() {
             return chapterId;
+        }
+    }
+
+    /**
+     * Posted on the server, on the main Forge event bus, every detection delay for each online player and each custom task
+     * they can progress. A listener recognizes its own task by {@link #getTaskId()} and reports with {@link #setProgress}.
+     */
+    public static class CustomTaskCheck extends Base {
+        private final EntityPlayerMP player;
+        private final String taskId;
+        private final long maxProgress;
+        private long progress;
+
+        public CustomTaskCheck(UUID teamId, EntityPlayerMP player, String taskId, long progress, long maxProgress) {
+            super(teamId);
+            this.player = player;
+            this.taskId = taskId;
+            this.progress = progress;
+            this.maxProgress = maxProgress;
+        }
+
+        public EntityPlayerMP getPlayer() {
+            return player;
+        }
+
+        public String getTaskId() {
+            return taskId;
+        }
+
+        public long getProgress() {
+            return progress;
+        }
+
+        public long getMaxProgress() {
+            return maxProgress;
+        }
+
+        /** Sets the progress, kept between 0 and the task's Max Progress. */
+        public void setProgress(long value) {
+            progress = Math.max(0, Math.min(maxProgress, value));
+        }
+    }
+
+    /** Posted on the server, on the main Forge event bus, when a player claims a custom reward. */
+    public static class CustomReward extends Base {
+        private final EntityPlayerMP player;
+        private final String rewardId;
+
+        public CustomReward(UUID teamId, EntityPlayerMP player, String rewardId) {
+            super(teamId);
+            this.player = player;
+            this.rewardId = rewardId;
+        }
+
+        public EntityPlayerMP getPlayer() {
+            return player;
+        }
+
+        public String getRewardId() {
+            return rewardId;
         }
     }
 }

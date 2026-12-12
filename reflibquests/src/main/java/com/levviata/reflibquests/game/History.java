@@ -104,6 +104,7 @@ final class History {
                 }
             }
             case "move_items" -> {
+                o.chapterIds.add(a.getString("chapter", ""));
                 for (DataNode n : a.getList("moves")) {
                     Chapter c = n instanceof DataNode.Compound m ? book.chapterOf(m.getString("id", "")) : null;
                     if (c != null) {

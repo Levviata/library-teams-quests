@@ -37,11 +37,6 @@ abstract class SettingsScreen extends GuiScreen {
     private static final int SIDE = 4;
     /** Height of the strip under the list that holds the buttons. */
     private static final int FOOT = 30;
-    private static final int GREEN = 0xFF4EA84E;
-    private static final int RED = 0xFFD03A3A;
-    private static final int BLUE = 0xFF2F8BFF;
-    private static final int PURPLE = 0xFFB06BFF;
-    private static final int ORANGE = 0xFFFFAA33;
 
     enum Kind { SECTION, BOOL, CHOICE, NUMBER, TEXT }
 
@@ -489,33 +484,35 @@ abstract class SettingsScreen extends GuiScreen {
                 RewardTablesScreen.drawField(fr, fieldRect, edit);
             } else if (e.pick != null && e.kind != Kind.BOOL) {
                 shown = e.kind == Kind.TEXT && !e.plain ? "\"" + value + "\"" : e.kind == Kind.NUMBER && !e.integer ? formatDouble(value) : value;
-                color = PURPLE;
+                color = Theme.color(Tok.VALUE_SELECTOR);
             } else if (e.kind == Kind.BOOL) {
                 shown = value.equals("true") ? "true" : "false";
-                color = value.equals("true") ? GREEN : RED;
+                color = Theme.color(value.equals("true") ? Tok.VALUE_TRUE : Tok.VALUE_FALSE);
             } else if (e.kind == Kind.CHOICE) {
                 shown = value;
-                color = value.equals("true") ? GREEN : value.equals("false") ? RED : BLUE;
+                color = Theme.color(value.equals("true") ? Tok.VALUE_TRUE : value.equals("false") ? Tok.VALUE_FALSE : Tok.VALUE_CHOICE);
             } else if (e.kind == Kind.NUMBER) {
                 shown = e.integer ? value : formatDouble(value);
-                color = 0xFFFFFFFF;
+                color = Theme.color(Tok.VALUE_NUMBER);
             } else {
                 shown = e.plain ? value : "\"" + value + "\"";
-                color = ORANGE;
+                color = Theme.color(Tok.VALUE_TEXT);
             }
             if (e.format != null && e != editing) {
                 shown = e.format.apply(value);
             }
             if (e.swatch && e != editing) {
-                color = 0xFFAAAAAA;
+                color = Theme.color(Tok.VALUE_COLOR);
             }
-            if (e.invalid != null && e != editing && e.invalid.get()) {
-                color = 0xFFFF5555;
+            boolean bad = e.invalid != null && e != editing && e.invalid.get();
+            if (bad) {
+                color = Theme.color(Tok.VALUE_INVALID);
             }
             if (!live) {
                 color = (color >> 1 & 0x7F7F7F) | 0xFF000000;
             }
-            fr.drawStringWithShadow(fr.trimStringToWidth(shown, list.x() + list.width() - valueX - (showDefault() ? 52 : 6)), valueX, line.y() + 2, color & 0xFFFFFF);
+            String fitted = fr.trimStringToWidth(shown, list.x() + list.width() - valueX - (showDefault() ? 52 : 6));
+            fr.drawStringWithShadow(bad ? "\u00a7n" + fitted : fitted, valueX, line.y() + 2, color & 0xFFFFFF);
             if (e.swatch && e != editing) {
                 int rgb = 0xFFFFFF;
                 try {

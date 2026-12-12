@@ -13,8 +13,10 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.common.MinecraftForge;
 
 import com.levviata.reflib.api.data.DataNode;
+import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.io.Names;
 import com.levviata.reflibquests.model.Criteria;
 import com.levviata.reflibquests.model.ItemEntries;
@@ -130,6 +132,15 @@ public final class TaskTracker {
             }
             Task t = e.task();
             switch (t.type()) {
+                case "custom": {
+                    long have = team.taskProgress(t.id());
+                    QuestEvents.CustomTaskCheck check = new QuestEvents.CustomTaskCheck(team.teamId(), player, t.id(), have, t.maxProgress());
+                    MinecraftForge.EVENT_BUS.post(check);
+                    if (check.getProgress() != have) {
+                        quests.setTaskProgress(player, t, check.getProgress());
+                    }
+                    break;
+                }
                 case "item":
                     pollItem(player, t, e);
                     break;

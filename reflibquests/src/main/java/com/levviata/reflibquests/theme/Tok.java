@@ -77,6 +77,15 @@ public enum Tok {
     INFO_HOVER("reflib_info_hover", Kind.COLOR, "Controls", "Info box fill when hovered", "#FF3F8FD8"),
     INFO_RIM("reflib_info_rim", Kind.COLOR, "Controls", "Info box rim", "#FF123F6E"),
 
+    VALUE_TRUE("reflib_value_true_color", Kind.COLOR, "Option values", "True", "#FF4EA84E"),
+    VALUE_FALSE("reflib_value_false_color", Kind.COLOR, "Option values", "False", "#FFD03A3A"),
+    VALUE_CHOICE("reflib_value_choice_color", Kind.COLOR, "Option values", "Choice (also default)", "#FF2F8BFF"),
+    VALUE_NUMBER("reflib_value_number_color", Kind.COLOR, "Option values", "Number", "#FFFFD21F"),
+    VALUE_TEXT("reflib_value_text_color", Kind.COLOR, "Option values", "Text", "#FFFFAA33"),
+    VALUE_SELECTOR("reflib_value_selector_color", Kind.COLOR, "Option values", "Picked with a selector", "#FFB06BFF"),
+    VALUE_COLOR("reflib_value_color_color", Kind.COLOR, "Option values", "Color code", "#FF26C6DA"),
+    VALUE_INVALID("reflib_value_invalid_color", Kind.COLOR, "Option values", "Invalid", "#FFA50000"),
+
     BASE_COLOR("reflib_base_color", Kind.COLOR, "One color", "Base color (recolors every panel color not listed above)", ""),
 
     DEP_THICKNESS("dependency_line_thickness", Kind.NUMBER, "FTB: dependency lines", "Line thickness", "", true),

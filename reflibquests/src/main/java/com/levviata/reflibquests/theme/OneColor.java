@@ -59,6 +59,9 @@ public final class OneColor {
                 case COLOR -> {
                     if (t.key.endsWith("_tint")) {
                         out.put(t.key, "#FFFFFFFF");
+                    } else if (t.group.equals("Option values")) {
+                        // These tell the value types apart, so the base color must not shift their hues.
+                        out.put(t.key, t.fallback);
                     } else if (t == Tok.TEXT) {
                         float v = hsb(fixed)[2];
                         out.put(t.key, v > 0.62f ? "#FF1B1D1E" : t.fallback);

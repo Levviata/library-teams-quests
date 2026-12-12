@@ -870,6 +870,15 @@ public final class BookEditor {
                 return Result.INVALID;
             }
         }
+        // With "chapter" the items also change chapter. Dependencies are by quest id, so they are all kept.
+        String targetId = a.getString("chapter", "");
+        Chapter target = targetId.isEmpty() ? null : book.chapter(targetId);
+        if (!targetId.isEmpty() && target == null) {
+            return Result.NOT_FOUND;
+        }
+        if (target != null) {
+            changeChapter(target, quests, images, links);
+        }
         int moved = 0;
         for (DataNode n : quests) {
             DataNode.Compound m = (DataNode.Compound) n;
@@ -890,6 +899,46 @@ public final class BookEditor {
             }
         }
         return moved > 0 ? Result.OK : Result.INVALID;
+    }
+
+    private void changeChapter(Chapter target, List<DataNode> quests, List<DataNode> images, List<DataNode> links) {
+        Set<String> questIds = idsOf(quests);
+        Set<String> imageIds = idsOf(images);
+        Set<String> linkIds = idsOf(links);
+        for (Chapter c : book.chapters()) {
+            if (c == target) {
+                continue;
+            }
+            for (Quest q : new ArrayList<>(c.quests)) {
+                if (questIds.contains(q.id)) {
+                    c.quests.remove(q);
+                    target.quests.add(q);
+                }
+            }
+            for (Definitions.ChapterImage img : new ArrayList<>(c.images)) {
+                if (imageIds.contains(img.id()) && !isLocked(img)) {
+                    c.images.remove(img);
+                    target.images.add(img);
+                }
+            }
+            for (Definitions.QuestLink l : new ArrayList<>(c.links)) {
+                if (linkIds.contains(l.id())) {
+                    c.links.remove(l);
+                    target.links.add(l);
+                }
+            }
+        }
+        book.reindex();
+    }
+
+    private static Set<String> idsOf(List<DataNode> moves) {
+        Set<String> ids = new HashSet<>();
+        for (DataNode n : moves) {
+            if (n instanceof DataNode.Compound m) {
+                ids.add(m.getString("id", ""));
+            }
+        }
+        return ids;
     }
 
     /**
@@ -1562,7 +1611,8 @@ public final class BookEditor {
                 p = p.with("interaction_type", "block");
             }
         }
-        if ((type.equals("xp") || type.equals("kill") || type.equals("stat") || type.equals("forge_energy")) && !p.has("value")) {
+        if ((type.equals("xp") || type.equals("kill") || type.equals("stat") || type.equals("forge_energy")
+                || type.equals("custom")) && !p.has("value")) {
             p = p.with("value", 1);
         }
         String id = newId();
@@ -1695,7 +1745,7 @@ public final class BookEditor {
             if (!t.id().equals(taskId)) {
                 continue;
             }
-            String key = t.type().equals("item") ? "count" : List.of("xp", "kill", "stat", "energy", "forge_energy").contains(t.type()) ? "value" : null;
+            String key = t.type().equals("item") ? "count" : List.of("xp", "kill", "stat", "energy", "forge_energy", "custom").contains(t.type()) ? "value" : null;
             if (key == null || value < 1 || value > MAX_VALUE) {
                 return Result.INVALID;
             }

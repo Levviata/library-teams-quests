@@ -152,7 +152,7 @@ final class TaskRewardScreen extends SettingsScreen {
         tags = tagText.toString();
         initialTags = tags;
         if (task != null) {
-            if (task.type().equals("item") || List.of("xp", "kill", "stat", "energy", "forge_energy").contains(task.type())) {
+            if (task.type().equals("item") || List.of("xp", "kill", "stat", "energy", "forge_energy", "custom").contains(task.type())) {
                 amount = String.valueOf(task.maxProgress());
             }
             optional = task.optionalTask() ? "true" : "false";
@@ -190,6 +190,7 @@ final class TaskRewardScreen extends SettingsScreen {
             number(task != null && (task.type().equals("item") || task.type().equals("kill")) ? "Count" : task != null && task.type().equals("stat") ? "Value"
                     : task != null && task.type().equals("forge_energy") ? "FE / RF"
                     : task != null && task.type().equals("xp") ? "XP"
+                    : task != null && task.type().equals("custom") ? "Max Progress"
                     : task == null && reward.type().equals("item") ? "Count" : "Amount", true, () -> amount,
                     v -> amount = String.valueOf(Math.max(1L, Long.parseLong(v)))).tip(task != null && task.type().equals("item")
                             ? "Amount of items required. Acts as a multiplier if Item List has more than one item, ex: x entry's count (in Item List) * y count. This calculation is per item in the list."

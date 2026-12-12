@@ -17,8 +17,10 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 
 import com.levviata.reflib.api.data.DataNode;
+import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.io.Names;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
@@ -98,6 +100,7 @@ public final class RewardGranter {
                 return Stages.set(player, stage, p.getBool("remove", false)) ? Result.GRANTED : Result.FAILED;
             }
             case "custom":
+                MinecraftForge.EVENT_BUS.post(new QuestEvents.CustomReward(quests.teamIdOf(player.getUniqueID()), player, reward.id()));
                 return Result.GRANTED;
             case "random":
             case "loot":
