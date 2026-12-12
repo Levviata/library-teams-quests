@@ -34,10 +34,10 @@ final class InsertDialogs {
             super(parent, "Add Image");
             this.done = done;
             section("Image");
-            text("Image Location", () -> texture, v -> {
+            image("Image Location", () -> texture, v -> {
                 texture = v;
                 useOriginalSize();
-            }).tip("A texture such as modid:textures/gui/picture.png").withImagePicker().defaults("none");
+            }).tip("A texture such as modid:textures/gui/picture.png").defaults("none");
             choice("Alignment", List.of("Left", "Center", "Right"), () -> align, v -> align = v).defaults("Center");
             bool("Stretch to Window Width?", () -> fit, v -> fit = v).tip("Resize the picture to fit the quest window width.").defaults("false");
             number("Image Height", true, () -> String.valueOf(h), v -> {

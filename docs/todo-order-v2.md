@@ -9,7 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-7. remove the image button in the Image's option menu and in the Add Image menu of the quest description editor (only do after the ID button entry, 30th, is done). Then, make the Image and Image Location value open the image selector. *(was #32, depends on the ID button entry above)*
 6. color palette for options' values. Today, in the options panel for many tasks/rewards/quests properties use a variety of colors to showcase numbers/selectors/true,false,default/Default,Option2,Option3,Option4,Option5/etc., these color palettes were not planned at the start and so, there is definitely room for a proper audit with a planned color scheme. *(was generalization)*
 5. moving quests to other chapters *(was missing features)*
 4. custom task API *(was missing features)*

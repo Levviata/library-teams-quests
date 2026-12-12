@@ -92,6 +92,8 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     private long count = 1;
     private ItemStack selectedItem = ItemStack.EMPTY;
     private ImageCatalog.Entry selectedImage;
+    /** The extra cell of a stored image value that is not in the catalog. */
+    private ImageCatalog.Entry unknownImage;
 
     private SelectorScreen(GuiScreen parent, boolean images, boolean askCount, BiConsumer<ItemStack, Integer> itemPicked, Consumer<String> imagePicked) {
         super(parent);
@@ -211,7 +213,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return new SelectorScreen(parent, true, false, null, picked);
     }
 
-    /** Opens with the image whose id is {@code id} already selected, when the catalog has it. */
+    /** Opens with the image whose id is {@code id} already selected; one the catalog lacks gets an extra cell of its own. */
     SelectorScreen preselectImage(String id) {
         if (id != null && !id.isBlank()) {
             for (ImageCatalog.Entry entry : ImageCatalog.all()) {
@@ -219,6 +221,11 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
                     selectedImage = entry;
                     break;
                 }
+            }
+            if (selectedImage == null) {
+                int colon = id.indexOf(':');
+                unknownImage = new ImageCatalog.Entry(id, colon < 0 ? "minecraft" : id.substring(0, colon), null, null);
+                selectedImage = unknownImage;
             }
         }
         return this;
@@ -269,6 +276,10 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
                 if (needle.isEmpty() || e.id().contains(needle) || e.modName().toLowerCase(Locale.ROOT).contains(needle)) {
                     out.add(new Cell(ItemStack.EMPTY, e, null));
                 }
+            }
+            if (unknownImage != null && (needle.isEmpty() || unknownImage.id().toLowerCase(Locale.ROOT).contains(needle)
+                    || unknownImage.modName().toLowerCase(Locale.ROOT).contains(needle))) {
+                out.add(new Cell(ItemStack.EMPTY, unknownImage, null));
             }
         } else if (mode == 0) {
             out.add(new Cell(ItemStack.EMPTY, null, null));
@@ -322,6 +333,9 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             return CellSort.Key.of(cell.stack().getDisplayName(), cell.fluid(), texture == null ? "" : CellSort.modOf(texture));
         }
         if (cell.image() != null) {
+            if (cell.image() == unknownImage) {
+                return CellSort.Key.LAST;
+            }
             return CellSort.Key.of("", cell.image().id(), cell.image().domain());
         }
         if (cell.stack().isEmpty()) {
@@ -337,7 +351,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             return allFluids().size();
         }
         if (images) {
-            return ImageCatalog.all().size();
+            return ImageCatalog.all().size() + (unknownImage == null ? 0 : 1);
         }
         if (mode == 0) {
             return everything().size();
@@ -370,6 +384,14 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     }
 
     private void drawImage(ImageCatalog.Entry e, double x, double y, double size) {
+        if (e == unknownImage) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(x, y, 0);
+            GlStateManager.scale(size / 16, size / 16, 1);
+            renderItem(new ItemStack(net.minecraft.init.Blocks.END_PORTAL_FRAME), 0, 0);
+            GlStateManager.popMatrix();
+            return;
+        }
         ImageCatalog.draw(mc, e.id(), x, y, size);
     }
 

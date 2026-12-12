@@ -95,7 +95,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
                 }).defaults("");
         dependency.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new QuestPickerScreen(this, id -> null, done));
         number("Height", false, () -> values.get("height"), v -> values.put("height", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
-        text("Image", () -> values.get("image"), v -> values.put("image", v)).plainText().withImagePicker().defaults("");
+        image("Image", () -> values.get("image"), v -> values.put("image", v)).defaults("");
         number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
         text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
         bool("Lock Position", () -> Boolean.parseBoolean(values.get("position_locked")), v -> values.put("position_locked", String.valueOf(v)))

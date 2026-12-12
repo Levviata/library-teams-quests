@@ -77,9 +77,6 @@ abstract class SettingsScreen extends GuiScreen {
 
         boolean swatch;
 
-        /** Draws a button right of the panel that opens the image selector on this row's value. */
-        boolean imagePicker;
-
         /** A second stored value that changes together with this row's (like a Match row's type); undo and redo restore it too. */
         Supplier<String> aux;
 
@@ -147,11 +144,6 @@ abstract class SettingsScreen extends GuiScreen {
 
         Entry withSwatch() {
             this.swatch = true;
-            return this;
-        }
-
-        Entry withImagePicker() {
-            this.imagePicker = true;
             return this;
         }
 
@@ -261,6 +253,13 @@ abstract class SettingsScreen extends GuiScreen {
         e.get = get;
         e.set = set;
         entries.add(e);
+        return e;
+    }
+
+    /** A row holding an image; clicking it opens the image selector, whose empty cell clears the value. */
+    protected final Entry image(String label, Supplier<String> get, Consumer<String> set) {
+        Entry e = text(label, get, set).plainText();
+        e.pick = done -> mc.displayGuiScreen(SelectorScreen.images(this, done).allowEmpty().preselectImage(e.get.get()));
         return e;
     }
 
@@ -452,7 +451,6 @@ abstract class SettingsScreen extends GuiScreen {
         scissor(list);
         int valueX = list.x() + valueOffset();
         int rowWidth = list.width() - (maxScroll > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 0);
-        List<Object[]> sideButtons = new ArrayList<>();
         for (Object[] row : rows) {
             Entry e = (Entry) row[0];
             int y = list.y() + (Integer) row[1] - scroll;
@@ -536,30 +534,8 @@ abstract class SettingsScreen extends GuiScreen {
                 hit.add(new Object[] {back, (Runnable) () -> change(e, restore)});
             }
             hit.add(new Object[] {line, (Runnable) () -> activate(e)});
-            if (e.imagePicker && e.kind != Kind.SECTION) {
-                sideButtons.add(new Object[] {e, line.y()});
-            }
         }
         unscissor();
-
-        // Outside the panel, 3px from it, level with the row it belongs to; skipped while the row is scrolled out of the list.
-        for (Object[] side : sideButtons) {
-            Entry e = (Entry) side[0];
-            int by = (Integer) side[1];
-            if (by < list.y() || by + ROW > list.y() + list.height()) {
-                continue;
-            }
-            // The same 20x20 button, with the 16x16 icon two pixels in, as the quest book's own buttons; level with the middle of its row.
-            Rect button = new Rect(win.x() + win.width() + 3, by + (ROW - 20) / 2, 20, 20);
-            Ui.vanillaButton(button, button.contains(mouseX, mouseY));
-            if (!Ui.icon(Ui.LIBRARY, "textures/icons/art.png", button.x() + 2, button.y() + 2, 16, 16, 0xFFFFFFFF)) {
-                fr.drawString("...", button.x() + 7, button.y() + 6, 0xFFFFFF);
-            }
-            hit.add(new Object[] {button, (Runnable) () -> {
-                commitEdit();
-                mc.displayGuiScreen(SelectorScreen.images(this, v -> change(e, v)).preselectImage(e.get.get()));
-            }});
-        }
 
         String footer = footerMessage();
         if (!footer.isEmpty()) {
