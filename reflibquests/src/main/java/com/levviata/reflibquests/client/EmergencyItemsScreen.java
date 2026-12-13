@@ -238,6 +238,8 @@ final class EmergencyItemsScreen extends GuiScreen {
         if (indices.isEmpty()) {
             return;
         }
+        // Edits made in the quest screens are held on the client; the server needs them before it starts a timer.
+        TableEdits.flush();
         QuestNet.claimEmergency(indices.stream().mapToInt(Integer::intValue).toArray());
         selected.removeAll(indices);
     }

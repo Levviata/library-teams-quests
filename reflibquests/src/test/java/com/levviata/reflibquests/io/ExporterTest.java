@@ -134,11 +134,11 @@ class ExporterTest {
         assertEquals(4, list.size(), "the ore entry is left out");
         for (DataNode n : list) {
             var c = (DataNode.Compound) n;
-            assertFalse(c.has("timer"), "FTB has no per-entry timer");
             assertTrue(c.has("count"), "the count is always written");
             assertTrue(c.has("id"));
         }
         assertEquals("minecraft:oak_planks", ((DataNode.Compound) list.get(0)).getString("id", ""));
+        assertEquals(90, ((DataNode.Compound) list.get(0)).getLong("timer", -1), "the timer survives a save");
         assertEquals("minecraft:birch_fence", ((DataNode.Compound) list.get(2)).getString("id", ""));
         assertEquals(300, written.getInt("emergency_items_cooldown", 0));
     }

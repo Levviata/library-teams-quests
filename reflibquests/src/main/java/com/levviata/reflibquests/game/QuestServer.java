@@ -653,6 +653,11 @@ public final class QuestServer {
      * the inventory is skipped without starting its timer, and the others are still given.
      */
     public void handleClaimEmergency(EntityPlayerMP player, int[] indices) {
+        if (exporter != null) {
+            // Edits sent before this claim are waiting for the save to end; the claim waits behind them.
+            deferredEdits.add(() -> handleClaimEmergency(player, indices));
+            return;
+        }
         DataNode.Compound settings = book.settings;
         List<DataNode.Compound> list = EmergencyStore.entries(settings);
         UUID id = player.getUniqueID();

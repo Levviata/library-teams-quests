@@ -76,8 +76,9 @@ public final class UpstreamExporter {
     }
 
     /**
-     * FTB Quests keeps each emergency item as {@code {id, count}} and has no per-entry timers, so the timers are left
-     * out, the count is always written, and ore entries (which stand for several items) are not exported.
+     * These files are also where this mod loads the book from, so a per-entry {@code timer} is written too (FTB Quests
+     * has no such field). The count is always written, and ore entries (which stand for several items) are not
+     * exported.
      */
     static DataNode.Compound exportEmergencyItems(DataNode.Compound d) {
         if (!(d.get("emergency_items") instanceof DataNode.Lst list)) {
@@ -86,7 +87,7 @@ public final class UpstreamExporter {
         List<DataNode> out = new ArrayList<>();
         for (DataNode n : list.items()) {
             if (n instanceof DataNode.Compound c && !c.has("ore") && !c.getString("id", "").isEmpty()) {
-                out.add(c.without("timer").with("count", (int) Math.min(Integer.MAX_VALUE, Math.max(1, c.getLong("count", 1)))));
+                out.add(c.with("count", (int) Math.min(Integer.MAX_VALUE, Math.max(1, c.getLong("count", 1)))));
             }
         }
         return out.isEmpty() ? d.without("emergency_items") : d.with("emergency_items", new DataNode.Lst(out));
