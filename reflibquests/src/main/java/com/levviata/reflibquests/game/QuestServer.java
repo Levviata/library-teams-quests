@@ -137,6 +137,10 @@ public final class QuestServer {
         return rewards;
     }
 
+    File configDir() {
+        return configDir;
+    }
+
     public TaskTracker tracker() {
         return tracker;
     }

@@ -50,18 +50,18 @@ final class ItemListScreen extends GuiScreen {
     private final boolean emergency;
     private final java.util.Set<Integer> selected = new java.util.TreeSet<>();
     private int anchor = -1;
-    private long generalSeconds;
+    private long defaultSeconds;
 
     ItemListScreen(GuiScreen parent, String text, Consumer<String> accepted) {
         this(parent, text, accepted, false, 0);
     }
 
-    /** The editor of the book's emergency items; {@code generalSeconds} is the general cooldown entries default to. */
-    ItemListScreen(GuiScreen parent, String text, Consumer<String> accepted, boolean emergency, long generalSeconds) {
+    /** The editor of the book's emergency items; {@code defaultSeconds} is the default cooldown entries follow. */
+    ItemListScreen(GuiScreen parent, String text, Consumer<String> accepted, boolean emergency, long defaultSeconds) {
         this.parent = parent;
         this.accepted = accepted;
         this.emergency = emergency;
-        this.generalSeconds = generalSeconds;
+        this.defaultSeconds = defaultSeconds;
         entries.addAll(parse(text));
     }
 
@@ -236,7 +236,7 @@ final class ItemListScreen extends GuiScreen {
     private int drawTimerButton(int i, DataNode.Compound entry, Rect del, Rect row, Rect list, int mouseX, int mouseY) {
         boolean own = com.levviata.reflibquests.model.EmergencyStore.hasOwnTimer(entry);
         long seconds = com.levviata.reflibquests.model.EmergencyStore.timerSeconds(entry, DataNode.Compound.empty()
-                .with(com.levviata.reflibquests.model.EmergencyStore.COOLDOWN_KEY, generalSeconds));
+                .with(com.levviata.reflibquests.model.EmergencyStore.COOLDOWN_KEY, defaultSeconds));
         String label = !own ? "Default" : seconds == 0 ? "None" : com.levviata.reflibquests.model.EmergencyStore.format(seconds * 20);
         int w = Math.max(40, fontRenderer.getStringWidth(label) + 10);
         Rect r = new Rect(del.x() - 4 - w, row.y() + 6, w, 13);
@@ -245,7 +245,7 @@ final class ItemListScreen extends GuiScreen {
         fontRenderer.drawStringWithShadow(label, r.x() + (w - fontRenderer.getStringWidth(label)) / 2f, r.y() + 3, own ? 0xFFE08A : 0xFFFFFF);
         if (overR) {
             int targets = selected.contains(i) ? selected.size() : 1;
-            hoverTip = "Timer: " + (!own ? "the general cooldown" : seconds == 0 ? "no cooldown" : label)
+            hoverTip = "Timer: " + (!own ? "the default cooldown" : seconds == 0 ? "no cooldown" : label)
                     + (targets > 1 ? "\n\u00a77Changes all " + targets + " selected rows" : "");
         }
         hits.add(new Object[] {RewardTablesScreen.clip(r, list), (Runnable) () -> editTimer(i)});
@@ -259,7 +259,7 @@ final class ItemListScreen extends GuiScreen {
         Long start = com.levviata.reflibquests.model.EmergencyStore.hasOwnTimer(first)
                 ? Long.valueOf(first.getLong(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY, 0)) : null;
         String title = targets.size() > 1 ? "Timer of " + targets.size() + " entries" : "Timer of this entry";
-        mc.displayGuiScreen(new TimerDialogScreen(this, title, start, generalSeconds, seconds -> {
+        mc.displayGuiScreen(new TimerDialogScreen(this, title, start, defaultSeconds, seconds -> {
             for (int k : targets) {
                 if (k >= 0 && k < entries.size()) {
                     DataNode.Compound e = entries.get(k);

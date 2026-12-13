@@ -108,7 +108,8 @@ final class BookSettingsScreen extends SettingsScreen {
                 .tip("Minimum ticks between inventory checks after it changes\n"
                         + "Higher is easier on server TPS if inventories change a lot,\n"
                         + "but quests will complete a bit later.");
-        text("Lock Message", () -> values.get("lock_message"), v -> values.put("lock_message", v)).tip("Saved in the book, but Reflib Quests ignores it for now.");
+        text("Lock Message", () -> values.get("lock_message"), v -> values.put("lock_message", v))
+                .tip("Shown instead of the book when a team is locked. Empty shows \"Quests locked!\".");
         choice("Progression Mode", MODES, () -> values.get("progression_mode"), v -> values.put("progression_mode", v))
                 .tip("Linear: finish a quest before the ones that need it can start\n"
                         + "Flexible: dependants can progress early,\n"

@@ -20,8 +20,8 @@ import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.EmergencyStore;
 
 /**
- * Sets the timer of emergency item entries as days, hours, minutes and seconds. "Use General" takes the timer off the
- * entries, so they follow the general cooldown again; 0 in every field means no cooldown.
+ * Sets the timer of emergency item entries as days, hours, minutes and seconds. "Use Default" takes the timer off the
+ * entries, so they follow the default cooldown again; 0 in every field means no cooldown.
  */
 @SideOnly(Side.CLIENT)
 final class TimerDialogScreen extends GuiScreen {
@@ -37,14 +37,14 @@ final class TimerDialogScreen extends GuiScreen {
     private int focus;
 
     /**
-     * @param seconds the timer to start from, or null for an entry that follows the general cooldown
+     * @param seconds the timer to start from, or null for an entry that follows the default cooldown
      * @param accepted called with the chosen seconds, or with null when the timer is taken off
      */
-    TimerDialogScreen(GuiScreen parent, String title, @Nullable Long seconds, long generalSeconds, Consumer<Long> accepted) {
+    TimerDialogScreen(GuiScreen parent, String title, @Nullable Long seconds, long defaultSeconds, Consumer<Long> accepted) {
         this.parent = parent;
         this.title = title;
         this.accepted = accepted;
-        long total = Math.max(0, seconds == null ? generalSeconds : seconds);
+        long total = Math.max(0, seconds == null ? defaultSeconds : seconds);
         long[] parts = {total / 86400, total / 3600 % 24, total / 60 % 60, total % 60};
         for (int i = 0; i < 4; i++) {
             fields[i] = new TextEditor(String.valueOf(parts[i]), 7);
@@ -78,16 +78,16 @@ final class TimerDialogScreen extends GuiScreen {
         return new Rect(b.x() + 8 + i * (w + 6), b.y() + 34, w, 14);
     }
 
-    private Rect okRect(Rect b) {
+    private Rect noRect(Rect b) {
         return new Rect(b.x() + b.width() - 8 - Ui.DIALOG_W, b.y() + b.height() - 26, Ui.DIALOG_W, Ui.DIALOG_H);
     }
 
-    private Rect noRect(Rect b) {
-        Rect ok = okRect(b);
-        return new Rect(ok.x() - 4 - Ui.DIALOG_W, ok.y(), Ui.DIALOG_W, Ui.DIALOG_H);
+    private Rect okRect(Rect b) {
+        Rect no = noRect(b);
+        return new Rect(no.x() - 4 - Ui.DIALOG_W, no.y(), Ui.DIALOG_W, Ui.DIALOG_H);
     }
 
-    private Rect generalRect(Rect b) {
+    private Rect defaultRect(Rect b) {
         return new Rect(b.x() + 8, b.y() + b.height() - 26, 78, Ui.DIALOG_H);
     }
 
@@ -107,9 +107,9 @@ final class TimerDialogScreen extends GuiScreen {
             fontRenderer.drawStringWithShadow(LABELS[i], f.x() + 1, f.y() - 10, 0xCCCCCC);
             Ui.field(f, fields[i], i == focus, null);
         }
-        Rect general = generalRect(b);
-        Ui.vanillaButton(general, general.contains(mouseX, mouseY));
-        fontRenderer.drawStringWithShadow("Use General", general.x() + 6, general.y() + 6, general.contains(mouseX, mouseY) ? Ui.HOVER_TEXT : 0xFFFFFFFF);
+        Rect def = defaultRect(b);
+        Ui.vanillaButton(def, def.contains(mouseX, mouseY));
+        fontRenderer.drawStringWithShadow("Use Default", def.x() + 6, def.y() + 6, def.contains(mouseX, mouseY) ? Ui.HOVER_TEXT : 0xFFFFFFFF);
         Rect ok = okRect(b);
         Rect no = noRect(b);
         Ui.dialogButton(ok, true, ok.contains(mouseX, mouseY));
@@ -117,7 +117,7 @@ final class TimerDialogScreen extends GuiScreen {
         if (info.contains(mouseX, mouseY)) {
             drawHoveringText(java.util.List.of("Days, hours, minutes and seconds before the entry can be claimed again.",
                     "\u00a77All fields at 0 means no cooldown.",
-                    "\u00a77Use General makes the entry follow the general cooldown."), mouseX, mouseY);
+                    "\u00a77Use Default makes the entry follow the default cooldown."), mouseX, mouseY);
         }
     }
 
@@ -155,7 +155,7 @@ final class TimerDialogScreen extends GuiScreen {
             accept();
             return;
         }
-        if (generalRect(b).contains(mouseX, mouseY)) {
+        if (defaultRect(b).contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
             accepted.accept(null);
             return;

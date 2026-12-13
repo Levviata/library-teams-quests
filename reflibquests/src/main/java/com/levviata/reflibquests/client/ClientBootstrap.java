@@ -128,6 +128,12 @@ public final class ClientBootstrap {
             mc.getToastGui().add(QuestToast.blocked("The quest book is disabled"));
             return;
         }
+        com.levviata.reflibquests.model.TeamProgress mine = ClientQuests.progress();
+        if (mine != null && mine.isLocked()) {
+            String lock = ClientQuests.book() == null ? "" : ClientQuests.book().settings.getString("lock_message", "").strip();
+            mc.getToastGui().add(QuestToast.blocked(lock.isEmpty() ? "Quests locked!" : com.levviata.reflibquests.text.RichText.toSectionCodes(lock)));
+            return;
+        }
         mc.displayGuiScreen(new QuestScreen());
     }
 

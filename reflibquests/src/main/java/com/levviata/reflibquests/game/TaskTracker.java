@@ -40,11 +40,14 @@ public final class TaskTracker {
 
     private static final int LOOK_COMMIT_TICKS = 10;
 
+    private DetectionCadence cadence = DetectionCadence.defaults();
+
     TaskTracker(QuestServer quests) {
         this.quests = quests;
     }
 
     void rebuild() {
+        cadence = DetectionCadence.load(quests.configDir());
         entries.clear();
         observations.clear();
         pendingLook.clear();
@@ -122,11 +125,22 @@ public final class TaskTracker {
 
     public void tick(EntityPlayerMP player) {
         tickObservations(player);
-        if (player.ticksExisted % detectionDelay() != 0) {
+        TeamProgress team = quests.progressOf(player);
+        int bookDelay = detectionDelay();
+        // Kinds are polled at different rates, so find what is due this tick before copying anything.
+        List<Entry> due = null;
+        for (Entry e : entries) {
+            if (player.ticksExisted % cadence.every(e.task().type(), bookDelay) == 0) {
+                if (due == null) {
+                    due = new ArrayList<>();
+                }
+                due.add(e);
+            }
+        }
+        if (due == null) {
             return;
         }
-        TeamProgress team = quests.progressOf(player);
-        for (Entry e : new ArrayList<>(entries)) {
+        for (Entry e : due) {
             if (!open(team, e)) {
                 continue;
             }
@@ -729,8 +743,10 @@ public final class TaskTracker {
             }
             DataNode.Compound tp = e.task().params();
             String entityId = tp.getString("entity", "");
-
-            if (entityId.isEmpty() ? true : !quests.idMap().entity(entityId).equals(key.toString())) {
+            if (entityId.isEmpty()) {
+                entityId = "minecraft:zombie";
+            }
+            if (!quests.idMap().entity(entityId).equals(key.toString())) {
                 continue;
             }
             String name = tp.getString("custom_name", "");
