@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "group": "reflibquests:screen",
+  "pattern": [
+    "3C3",
+    "CCC",
+    "CCC"
+  ],
+  "key": {
+    "3": {
+      "item": "reflibquests:screen_3",
+      "data": 0
+    },
+    "C": {
+      "item": "reflibquests:screen_1",
+      "data": 0
+    }
+  },
+  "result": {
+    "item": "reflibquests:screen_5"
+  }
+}

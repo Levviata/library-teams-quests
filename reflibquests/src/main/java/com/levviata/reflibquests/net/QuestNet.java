@@ -65,6 +65,17 @@ public final class QuestNet {
                     }
                 })
                 .register(SyncEmergency.class, Side.CLIENT, (m, c) -> ClientQuests.onEmergency(m.remaining, m.message))
+                .register(OpenScreenConfig.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.TaskScreenClient.openConfig(m.pos))
+                .register(SaveScreenConfig.class, Side.SERVER, (m, c) -> {
+                    if (c.sender() == null) {
+                        return;
+                    }
+                    net.minecraft.util.math.BlockPos pos = net.minecraft.util.math.BlockPos.fromLong(m.pos);
+                    if (c.sender().world.isBlockLoaded(pos)
+                            && c.sender().world.getTileEntity(pos) instanceof com.levviata.reflibquests.screen.TileTaskScreen screen) {
+                        screen.configure(c.sender(), m.settings);
+                    }
+                })
                 .register(EditAction.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -83,6 +94,59 @@ public final class QuestNet {
                     }
                 })
                 .register(SyncAdvancements.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientAdvancements.onList(m.data));
+    }
+
+    public static void openScreenConfig(EntityPlayerMP player, net.minecraft.util.math.BlockPos pos) {
+        channel.sendTo(new OpenScreenConfig(pos.toLong()), player);
+    }
+
+    public static void saveScreenConfig(net.minecraft.util.math.BlockPos pos, net.minecraft.nbt.NBTTagCompound settings) {
+        channel.sendToServer(new SaveScreenConfig(pos.toLong(), settings));
+    }
+
+    public static final class OpenScreenConfig implements ReflibMessage {
+        long pos;
+
+        public OpenScreenConfig() {}
+
+        OpenScreenConfig(long pos) {
+            this.pos = pos;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeLong(pos);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            pos = buf.readLong();
+        }
+    }
+
+    public static final class SaveScreenConfig implements ReflibMessage {
+        long pos;
+        net.minecraft.nbt.NBTTagCompound settings = new net.minecraft.nbt.NBTTagCompound();
+
+        public SaveScreenConfig() {}
+
+        SaveScreenConfig(long pos, net.minecraft.nbt.NBTTagCompound settings) {
+            this.pos = pos;
+            this.settings = settings;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeLong(pos);
+            net.minecraftforge.fml.common.network.ByteBufUtils.writeTag(buf, settings);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            pos = buf.readLong();
+            net.minecraft.nbt.NBTTagCompound tag = net.minecraftforge.fml.common.network.ByteBufUtils.readTag(buf);
+            settings = tag == null ? new net.minecraft.nbt.NBTTagCompound() : tag;
+        }
     }
 
     public static void sendSaveResult(EntityPlayerMP player, boolean ok, String detail) {

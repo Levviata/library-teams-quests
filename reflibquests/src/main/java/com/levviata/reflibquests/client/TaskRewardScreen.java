@@ -448,6 +448,7 @@ final class TaskRewardScreen extends SettingsScreen {
                     flag("Ignore Damage", "ignore_damage", List.of("false", "true"), p.getBool("ignore_damage", true) ? "true" : "false", "Damaged items count the same as undamaged ones.");
                 }
                 choice("Consume Items", CONSUME_LABELS, () -> consume, v -> consume = v);
+                flag("Task Screen Only", "task_screen_only", List.of("false", "true"), yesNo(p, "task_screen_only"), "Items can only be handed in through a Task Screen.");
             }
         } else {
             String rt = reward.type();

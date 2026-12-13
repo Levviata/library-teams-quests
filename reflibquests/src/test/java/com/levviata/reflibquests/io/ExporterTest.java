@@ -372,7 +372,7 @@ class ExporterTest {
             assertTrue(chapterText.contains(key), "the exported chapter keeps " + key);
         }
         assertFalse(chapterText.contains("match_components"), "match_components is dropped on import and export");
-        assertFalse(chapterText.contains("task_screen_only"), "task_screen_only is dropped on import and export");
+        assertTrue(chapterText.contains("task_screen_only"), "task_screen_only survives import and export");
         String dataText = Files.readString(out.resolve("data.json5"));
         assertTrue(dataText.contains("suppress_all_autoclaiming") && dataText.contains("disable_toast"), "book settings keep their keys");
     }

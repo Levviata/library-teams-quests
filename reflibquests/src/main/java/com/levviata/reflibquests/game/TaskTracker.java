@@ -267,7 +267,7 @@ public final class TaskTracker {
         }
     }
 
-    private static net.minecraft.nbt.NBTTagCompound fluidNbt(DataNode.Compound p) {
+    public static net.minecraft.nbt.NBTTagCompound fluidNbt(DataNode.Compound p) {
         if (!(p.get("fluid") instanceof DataNode.Compound f) || f.getCompound("nbt").entries().isEmpty()) {
             return null;
         }
@@ -278,7 +278,7 @@ public final class TaskTracker {
         }
     }
 
-    static String fluidNameOf(DataNode.Compound p) {
+    public static String fluidNameOf(DataNode.Compound p) {
         DataNode f = p.get("fluid");
         String name = f instanceof DataNode.Compound c ? c.getString("fluid", "") : f instanceof DataNode.Str s ? s.value() : "";
         return name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
@@ -388,7 +388,11 @@ public final class TaskTracker {
         }
     }
 
-    private boolean consumes(Task t) {
+    private static boolean screenOnly(Task t) {
+        return t.params().getBool("task_screen_only", false);
+    }
+
+    public boolean consumes(Task t) {
         DataNode n = t.params().get("consume_items");
         if (n != null) {
             return t.params().getBool("consume_items", false);
@@ -400,7 +404,7 @@ public final class TaskTracker {
     }
 
     private void pollItem(EntityPlayerMP player, Task t, Entry e) {
-        if (consumes(t) || t.params().getBool("only_from_crafting", false)) {
+        if (screenOnly(t) || consumes(t) || t.params().getBool("only_from_crafting", false)) {
             return;
         }
         if (ItemEntries.multi(t.params())) {
@@ -753,7 +757,7 @@ public final class TaskTracker {
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
             Task t = e.task();
-            if (!t.type().equals("item") || !t.params().getBool("only_from_crafting", false) || consumes(t) || !open(team, e)) {
+            if (!t.type().equals("item") || !t.params().getBool("only_from_crafting", false) || screenOnly(t) || consumes(t) || !open(team, e)) {
                 continue;
             }
             if (ItemEntries.multi(t.params())) {
@@ -857,6 +861,9 @@ public final class TaskTracker {
         }
         if (t == null || !t.type().equals("item")) {
             return "No item task '" + taskId + "'.";
+        }
+        if (screenOnly(t)) {
+            return "This task only takes items through a Task Screen.";
         }
         boolean multi = ItemEntries.multi(t.params());
         List<ItemResolver.Resolved> set = multi ? List.of() : ItemSet.resolveAll(t.params().get("item"), quests.idMap());

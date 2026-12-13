@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "reflibquests:task_screen",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "reflibquests:task_screen",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "reflibquests:task_screen",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "reflibquests:task_screen",
+      "y": 270
+    }
+  }
+}

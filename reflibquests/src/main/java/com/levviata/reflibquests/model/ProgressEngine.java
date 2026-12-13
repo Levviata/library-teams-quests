@@ -23,6 +23,18 @@ public final class ProgressEngine {
         this.book = book;
     }
 
+    /** Lowers a task's progress when a Task Screen hands something back. */
+    public List<ProgressEvent> withdrawTaskProgress(TeamProgress p, String taskId, long amount) {
+        List<ProgressEvent> events = new ArrayList<>();
+        long old = p.taskProgress(taskId);
+        long now = Math.max(0, old - amount);
+        if (now != old) {
+            p.taskProgress.put(taskId, now);
+            events.add(new ProgressEvent.TaskProgressed(taskId, old, now));
+        }
+        return events;
+    }
+
     public List<ProgressEvent> setTaskProgress(TeamProgress p, String taskId, long value, long now) {
         List<ProgressEvent> events = new ArrayList<>();
         Task task = book.task(taskId);

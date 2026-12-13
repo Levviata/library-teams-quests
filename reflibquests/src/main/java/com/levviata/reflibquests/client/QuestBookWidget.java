@@ -3345,7 +3345,7 @@ final class QuestBookWidget extends Widget {
             if (!done && !p.isCompleted(q.id) && QuestRules.canProgress(book, p, q)) {
                 if (t.type().equals("checkmark")) {
                     y = button(fr, x + 4, y, "Check", () -> QuestNet.check(t.id()));
-                } else if (t.type().equals("item") && consumes(book, t)) {
+                } else if (t.type().equals("item") && consumes(book, t) && !t.params().getBool("task_screen_only", false)) {
                     y = button(fr, x + 4, y, "Submit Items", () -> QuestNet.submit(t.id()));
                 }
             }
@@ -4009,7 +4009,7 @@ final class QuestBookWidget extends Widget {
                 DataNode spec = t.params().get("item");
                 List<com.levviata.reflibquests.game.ItemResolver.Resolved> set = com.levviata.reflibquests.game.ItemSet.resolveAll(spec, ClientQuests.idMap());
                 boolean collection = com.levviata.reflibquests.game.ItemSet.isFilter(spec) || set.size() > 1;
-                boolean hand = !done && canWork && consumes(book, t);
+                boolean hand = !done && canWork && consumes(book, t) && !t.params().getBool("task_screen_only", false);
                 if (collection) {
                     String name = t.params().getString("title", "");
                     if (name.isEmpty()) {
@@ -4058,6 +4058,9 @@ final class QuestBookWidget extends Widget {
                         bookmarkable = one;
                     }
                     tip.append(one == null ? QuestText.task(t) : itemTip(one, jeiEnabled(book, q), (int) Math.min(Integer.MAX_VALUE, t.maxProgress()), progressLine));
+                    if (t.params().getBool("task_screen_only", false)) {
+                        tip.append("\n§eTask Screen only");
+                    }
                     if (hand) {
                         tip.append("\n§7Click to submit items");
                         act = () -> QuestNet.submit(t.id());

@@ -2198,6 +2198,12 @@ public final class BookEditor {
                     }
                     p = value.equals("true") ? p.with(key, true) : p.without(key);
                 }
+                case "task_screen_only" -> {
+                    if (!t.type().equals("item") || !value.equals("true") && !value.equals("false")) {
+                        return Result.INVALID;
+                    }
+                    p = value.equals("true") ? p.with(key, true) : p.without(key);
+                }
                 case "optional_task" -> {
                     if (!value.equals("true") && !value.equals("false")) {
                         return Result.INVALID;

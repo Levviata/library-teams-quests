@@ -208,7 +208,7 @@ public final class UpstreamExporter {
     }
 
     private static final java.util.Set<String> OURS_ONLY = java.util.Set.of(
-            "match_components", "nbt_mode", "ignore_metadata", "ignore_damage", "task_screen_only", "properties");
+            "match_components", "nbt_mode", "ignore_metadata", "ignore_damage", "properties");
 
     private static DataNode.Compound withoutOurs(DataNode.Compound params) {
         DataNode.Compound out = params;

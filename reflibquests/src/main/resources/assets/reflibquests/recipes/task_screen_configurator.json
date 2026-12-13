@@ -1,0 +1,21 @@
+{
+  "type": "forge:ore_shaped",
+  "group": "reflibquests:screen",
+  "pattern": [
+    " S",
+    "T "
+  ],
+  "key": {
+    "S": {
+      "item": "reflibquests:screen_1",
+      "data": 0
+    },
+    "T": {
+      "type": "forge:ore_dict",
+      "ore": "stickWood"
+    }
+  },
+  "result": {
+    "item": "reflibquests:task_screen_configurator"
+  }
+}

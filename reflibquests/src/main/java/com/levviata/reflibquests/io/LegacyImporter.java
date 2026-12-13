@@ -442,7 +442,7 @@ public final class LegacyImporter {
             case "advancement" -> p = p.with("advancement", tc.getString("advancement", "")).with("criterion", tc.getString("criterion", ""));
             case "fluid" -> p = p.with("fluid", tc.getString("fluid", "")).with("value", Math.max(1, tc.getLong("value", 1000)));
             case "checkmark" -> { }
-            default -> p = tc.without("uid").without("type").without("task_screen_only");
+            default -> p = tc.without("uid").without("type");
         }
         if (!tc.getString("title", "").isEmpty()) {
             p = p.with("title", tc.getString("title", ""));
