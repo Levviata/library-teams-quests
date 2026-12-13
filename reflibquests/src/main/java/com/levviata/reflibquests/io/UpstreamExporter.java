@@ -62,6 +62,7 @@ public final class UpstreamExporter {
         if (d.get("icon") instanceof DataNode.Compound ic && !ic.has("count")) {
             d = d.with("icon", ic.with("count", 1));
         }
+        d = exportEmergencyItems(d);
         d = d.with("version", FORMAT_VERSION);
         d = ensure(d, "default_reward_team", new DataNode.Bool(false));
         d = ensure(d, "default_consume_items", new DataNode.Bool(false));
@@ -72,6 +73,23 @@ public final class UpstreamExporter {
         d = d.with("progression_mode", book.progressionMode.name().toLowerCase(Locale.ROOT));
         d = d.with("fallback_locale", book.fallbackLocale);
         DataFiles.writeJson5(folder.resolve("data" + EXT), d);
+    }
+
+    /**
+     * FTB Quests keeps each emergency item as {@code {id, count}} and has no per-entry timers, so the timers are left
+     * out, the count is always written, and ore entries (which stand for several items) are not exported.
+     */
+    static DataNode.Compound exportEmergencyItems(DataNode.Compound d) {
+        if (!(d.get("emergency_items") instanceof DataNode.Lst list)) {
+            return d;
+        }
+        List<DataNode> out = new ArrayList<>();
+        for (DataNode n : list.items()) {
+            if (n instanceof DataNode.Compound c && !c.has("ore") && !c.getString("id", "").isEmpty()) {
+                out.add(c.without("timer").with("count", (int) Math.min(Integer.MAX_VALUE, Math.max(1, c.getLong("count", 1)))));
+            }
+        }
+        return out.isEmpty() ? d.without("emergency_items") : d.with("emergency_items", new DataNode.Lst(out));
     }
 
     private static void writeGroups(QuestBook book, Path folder) throws IOException {

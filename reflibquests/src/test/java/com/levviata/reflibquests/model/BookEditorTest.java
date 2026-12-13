@@ -539,6 +539,21 @@ class BookEditorTest {
     }
 
     @Test
+    void emergencyItemsAreCheckedAndKeepTheirTimers() {
+        assertEquals(OK, ed.setBookProp("emergency_items", "[{id:\"minecraft:planks\",count:2,timer:90L},{id:\"minecraft:stick\"}]"));
+        var list = book.settings.getList("emergency_items");
+        assertEquals(2, list.size());
+        assertEquals(90, ((DataNode.Compound) list.get(0)).getLong("timer", -1));
+        assertEquals(false, ((DataNode.Compound) list.get(1)).has("timer"), "no timer means the general cooldown");
+        assertEquals(INVALID, ed.setBookProp("emergency_items", "[{count:2}]"));
+        assertEquals(INVALID, ed.setBookProp("emergency_items", "[{id:\"minecraft:stick\",timer:-1}]"));
+        assertEquals(INVALID, ed.setBookProp("emergency_items", "not a list"));
+        assertEquals(2, book.settings.getList("emergency_items").size(), "a refused edit changes nothing");
+        assertEquals(OK, ed.setBookProp("emergency_items", "[]"));
+        assertEquals(false, book.settings.has("emergency_items"));
+    }
+
+    @Test
     void questLinksAreCreatedAndRemovedAndPicturesTakeSeveralPropertiesAtOnce() {
         Quest q = ed.createQuest(chapter.id, 0, 0);
         Chapter other = ed.createChapter("Other");

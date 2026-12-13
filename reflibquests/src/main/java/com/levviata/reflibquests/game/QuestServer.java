@@ -36,6 +36,7 @@ import com.levviata.reflibquests.io.IdMap;
 import com.levviata.reflibquests.io.UpstreamExporter;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.io.UpstreamImporter;
+import com.levviata.reflibquests.model.EmergencyStore;
 import com.levviata.reflibquests.model.MatchKind;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
@@ -62,6 +63,10 @@ public final class QuestServer {
     private DataNode.Compound idMapRaw = DataNode.Compound.empty();
     private byte[] bookBytes = new byte[0];
     private PinStore pins = new PinStore();
+    private EmergencyStore emergency = new EmergencyStore();
+    private boolean emergencySeen;
+    private DataNode emergencyItemsSeen;
+    private long emergencyCooldownSeen;
     private boolean bookDirty;
     private long resyncAt;
     private long resyncFirstAt;
@@ -96,6 +101,7 @@ public final class QuestServer {
         instance = new QuestServer(server);
         Teams.addListener(instance.teamListener);
         instance.loadPins();
+        instance.loadEmergency();
         instance.reload();
     }
 
@@ -204,6 +210,7 @@ public final class QuestServer {
         QuestNet.sendBook(player, bookBytes);
         QuestNet.sendProgress(player, Gz.pack(ProgressCodec.write(progressOf(player))));
         QuestNet.sendPins(player, pins.pinsOf(player.getUniqueID()));
+        sendEmergency(player);
         QuestNet.sendPerms(player, canEdit(player));
         sendHistory(player);
     }
@@ -611,6 +618,140 @@ public final class QuestServer {
         }
     }
 
+    /** The world time emergency timers run on: it only advances while the world is running. */
+    private long gameTime() {
+        return server.getWorld(0).getTotalWorldTime();
+    }
+
+    private void sendEmergency(EntityPlayerMP player) {
+        QuestNet.sendEmergency(player, emergency.remaining(player.getUniqueID(), book.settings, gameTime()));
+    }
+
+    /** Timers stay through edits of the list or the cooldowns; the store drops the ones whose entry changed. */
+    private void checkEmergencyChanged() {
+        DataNode items = book.settings.get(EmergencyStore.ITEMS_KEY);
+        long cooldown = book.settings.getLong(EmergencyStore.COOLDOWN_KEY, EmergencyStore.DEFAULT_COOLDOWN);
+        boolean same = emergencySeen && java.util.Objects.equals(items, emergencyItemsSeen) && cooldown == emergencyCooldownSeen;
+        boolean first = !emergencySeen;
+        emergencySeen = true;
+        emergencyItemsSeen = items;
+        emergencyCooldownSeen = cooldown;
+        if (same || first) {
+            return;
+        }
+        for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
+            sendEmergency(p);
+        }
+    }
+
+    /**
+     * Gives the player each ready entry among {@code indices}. Every entry stands on its own: one that does not fit in
+     * the inventory is skipped without starting its timer, and the others are still given.
+     */
+    public void handleClaimEmergency(EntityPlayerMP player, int[] indices) {
+        DataNode.Compound settings = book.settings;
+        List<DataNode.Compound> list = EmergencyStore.entries(settings);
+        UUID id = player.getUniqueID();
+        long now = gameTime();
+        java.util.TreeSet<Integer> wanted = new java.util.TreeSet<>();
+        for (int i : indices) {
+            wanted.add(i);
+        }
+        int given = 0;
+        int noRoom = 0;
+        int unusable = 0;
+        for (int i : wanted) {
+            if (i < 0 || i >= list.size() || !emergency.ready(id, settings, i, now)) {
+                continue;
+            }
+            DataNode.Compound entry = list.get(i);
+            ItemResolver.Resolved r = ItemResolver.resolve(entry, idMap);
+            if (r == null) {
+                unusable++;
+                continue;
+            }
+            net.minecraft.item.ItemStack stack = r.toStack((int) Math.min(Integer.MAX_VALUE, com.levviata.reflibquests.model.ItemEntries.entryCount(entry)));
+            if (!fits(player, List.of(stack))) {
+                noRoom++;
+                continue;
+            }
+            net.minecraft.item.ItemStack give = stack.copy();
+            if (!player.inventory.addItemStackToInventory(give) && !give.isEmpty()) {
+                player.dropItem(give, false);
+            }
+            emergency.claimed(id, settings, i, now);
+            given++;
+        }
+        sendEmergency(player);
+        StringBuilder msg = new StringBuilder("[Quests] ");
+        if (given > 0) {
+            msg.append("Claimed ").append(given).append(given == 1 ? " emergency item." : " emergency items.");
+        } else if (noRoom == 0 && unusable == 0) {
+            msg.append("Those emergency items aren't ready yet.");
+        }
+        if (noRoom > 0) {
+            msg.append(given > 0 ? " " : "").append("Not enough room for ").append(noRoom)
+                    .append(noRoom == 1 ? " item; make room and claim it again." : " items; make room and claim them again.");
+        }
+        if (unusable > 0) {
+            msg.append(given > 0 || noRoom > 0 ? " " : "").append(unusable).append(unusable == 1 ? " item can't be given." : " items can't be given.");
+        }
+        player.sendMessage(new TextComponentString(msg.toString()));
+    }
+
+    /** Whether all of the stacks would fit in the player's inventory, checked on a copy of it. */
+    private static boolean fits(EntityPlayerMP player, List<net.minecraft.item.ItemStack> stacks) {
+        List<net.minecraft.item.ItemStack> sim = new ArrayList<>();
+        for (net.minecraft.item.ItemStack s : player.inventory.mainInventory) {
+            sim.add(s.copy());
+        }
+        for (net.minecraft.item.ItemStack give : stacks) {
+            int limit = Math.min(give.getMaxStackSize(), player.inventory.getInventoryStackLimit());
+            int left = give.getCount();
+            for (net.minecraft.item.ItemStack slot : sim) {
+                if (left > 0 && !slot.isEmpty() && slot.getCount() < limit
+                        && net.minecraft.item.ItemStack.areItemsEqual(slot, give) && net.minecraft.item.ItemStack.areItemStackTagsEqual(slot, give)) {
+                    int take = Math.min(limit - slot.getCount(), left);
+                    slot.grow(take);
+                    left -= take;
+                }
+            }
+            for (int i = 0; i < sim.size() && left > 0; i++) {
+                if (sim.get(i).isEmpty()) {
+                    int take = Math.min(limit, left);
+                    net.minecraft.item.ItemStack placed = give.copy();
+                    placed.setCount(take);
+                    sim.set(i, placed);
+                    left -= take;
+                }
+            }
+            if (left > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void loadEmergency() {
+        Path file = dataDir().toPath().resolve("emergency.snbt");
+        if (Files.exists(file)) {
+            try {
+                emergency = EmergencyStore.fromData(DataFiles.read(file));
+            } catch (IOException | IllegalArgumentException ex) {
+                ReflibQuestsMod.LOGGER.error("Cannot read {}; starting with no emergency timers (the file is left untouched): {}", file, ex.getMessage());
+            }
+        }
+    }
+
+    private void saveEmergency() {
+        try {
+            DataFiles.write(dataDir().toPath().resolve("emergency.snbt"), emergency.toData());
+            emergency.clearDirty();
+        } catch (IOException ex) {
+            ReflibQuestsMod.LOGGER.error("Cannot save emergency timers: {}", ex.getMessage());
+        }
+    }
+
     private void flushSync() {
         if (syncDirty.isEmpty()) {
             return;
@@ -940,6 +1081,9 @@ public final class QuestServer {
         if (pins.isDirty()) {
             savePins();
         }
+        if (emergency.isDirty()) {
+            saveEmergency();
+        }
     }
 
     public void saveAll() {
@@ -1048,6 +1192,9 @@ public final class QuestServer {
             deferredEdits.poll().run();
         }
         flushTableSync();
+        if (serverTick % 10 == 0) {
+            checkEmergencyChanged();
+        }
         if (serverTick % 600 == 0) {
             saveDirty();
         }

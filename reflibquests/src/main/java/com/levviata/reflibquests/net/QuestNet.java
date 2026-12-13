@@ -58,6 +58,13 @@ public final class QuestNet {
                     }
                 })
                 .register(SyncPins.class, Side.CLIENT, (m, c) -> ClientQuests.onPins(m.ids))
+                .register(ClaimEmergency.class, Side.SERVER, (m, c) -> {
+                    QuestServer qs = QuestServer.get();
+                    if (qs != null && c.sender() != null) {
+                        qs.handleClaimEmergency(c.sender(), m.indices);
+                    }
+                })
+                .register(SyncEmergency.class, Side.CLIENT, (m, c) -> ClientQuests.onEmergency(m.remaining))
                 .register(EditAction.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -212,6 +219,14 @@ public final class QuestNet {
 
     public static void togglePin(String questId) {
         channel.sendToServer(new TogglePin(questId));
+    }
+
+    public static void claimEmergency(int[] indices) {
+        channel.sendToServer(new ClaimEmergency(indices));
+    }
+
+    public static void sendEmergency(EntityPlayerMP player, long[] remaining) {
+        channel.sendTo(new SyncEmergency(remaining), player);
     }
 
     public static void sendPins(EntityPlayerMP player, java.util.List<String> ids) {
@@ -407,6 +422,68 @@ public final class QuestNet {
             ids = new java.util.ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 ids.add(buf.readString(256));
+            }
+        }
+    }
+
+    /** The entries a player asks to claim, by their place in the book's emergency list. */
+    public static final class ClaimEmergency implements ReflibMessage {
+        int[] indices = new int[0];
+
+        public ClaimEmergency() {}
+
+        ClaimEmergency(int[] indices) {
+            this.indices = indices;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeVarInt(indices.length);
+            for (int i : indices) {
+                buf.writeVarInt(i);
+            }
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            int n = buf.readVarInt();
+            if (n < 0 || n > com.levviata.reflibquests.model.EmergencyStore.MAX_ENTRIES) {
+                throw new IllegalArgumentException("bad emergency claim count " + n);
+            }
+            indices = new int[n];
+            for (int i = 0; i < n; i++) {
+                indices[i] = buf.readVarInt();
+            }
+        }
+    }
+
+    /** Ticks until each emergency entry can be claimed again by this player, 0 when it is ready. */
+    public static final class SyncEmergency implements ReflibMessage {
+        long[] remaining = new long[0];
+
+        public SyncEmergency() {}
+
+        SyncEmergency(long[] remaining) {
+            this.remaining = remaining;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeVarInt(remaining.length);
+            for (long r : remaining) {
+                buf.writeVarLong(r);
+            }
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            int n = buf.readVarInt();
+            if (n < 0 || n > com.levviata.reflibquests.model.EmergencyStore.MAX_ENTRIES) {
+                throw new IllegalArgumentException("bad emergency count " + n);
+            }
+            remaining = new long[n];
+            for (int i = 0; i < n; i++) {
+                remaining[i] = buf.readVarLong();
             }
         }
     }

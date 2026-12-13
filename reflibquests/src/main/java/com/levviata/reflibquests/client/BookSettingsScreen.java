@@ -41,6 +41,7 @@ final class BookSettingsScreen extends SettingsScreen {
         values.put("disable_gui", String.valueOf(s.getBool("disable_gui", false)));
         values.put("drop_book_on_death", String.valueOf(s.getBool("drop_book_on_death", false)));
         values.put("emergency_items_cooldown", String.valueOf(s.getInt("emergency_items_cooldown", 300)));
+        values.put("emergency_items", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(s.getList("emergency_items"))));
         values.put("drop_loot_crates", String.valueOf(s.getBool("drop_loot_crates", false)));
         values.put("fallback_locale", book.fallbackLocale);
         values.put("grid_scale", String.valueOf(s.getDouble("grid_scale", 0.5)));
@@ -78,7 +79,17 @@ final class BookSettingsScreen extends SettingsScreen {
         unusedBool("Drop Book on Death", "drop_book_on_death", "Off: the Quest Book stays with the player on death and comes back on respawn. On: it drops like any item.");
         number("Emergency Items Cooldown", true, () -> values.get("emergency_items_cooldown"),
                 v -> values.put("emergency_items_cooldown", String.valueOf(Math.max(0L, Long.parseLong(v)))))
-                .tip("Time before emergency items come back. Saved in the book, but Reflib Quests ignores it for now.");
+                .tip("Seconds before emergency items come back, for each player.\n"
+                        + "The first item a player claims starts it; claiming more does not restart it.\n"
+                        + "When it ends every entry is ready again. 0 means no cooldown.\n"
+                        + "An entry can have a timer of its own in the Emergency Items list.");
+        SettingsScreen.Entry emergencyRow = text("Emergency Items", () -> values.get("emergency_items"), v -> values.put("emergency_items", v))
+                .tip("What players can claim with the ender chest button of the quest book.\nClick to edit the list; each entry can have its own timer.")
+                .defaults("[]");
+        emergencyRow.plain = true;
+        emergencyRow.formatted(ItemListScreen::summary);
+        emergencyRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                new ItemListScreen(this, values.get("emergency_items"), done::accept, true, parseSeconds(values.get("emergency_items_cooldown"))));
         unusedBool("Mobs Drop Loot Crates", "drop_loot_crates", "Mobs killed by a player can drop loot crates, using the weights below and on each reward table.");
         text("Fallback Locale", () -> values.get("fallback_locale"), v -> values.put("fallback_locale", v))
                 .tip("Locale to use when a translation is missing\n"
@@ -161,6 +172,14 @@ final class BookSettingsScreen extends SettingsScreen {
             return;
         }
         TableEdits.send("export_theme", DataNode.Compound.empty().with("name", ref.substring(5)));
+    }
+
+    private static long parseSeconds(String text) {
+        try {
+            return Math.max(0L, Long.parseLong(text));
+        } catch (NumberFormatException ex) {
+            return 300L;
+        }
     }
 
     private void unusedBool(String label, String key, String tip) {

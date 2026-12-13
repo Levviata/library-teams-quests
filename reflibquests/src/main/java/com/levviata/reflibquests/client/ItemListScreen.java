@@ -46,10 +46,22 @@ final class ItemListScreen extends GuiScreen {
     private final RewardTablesScreen.Scroller scroller = new RewardTablesScreen.Scroller();
     private final List<Object[]> hits = new ArrayList<>();
     private String hoverTip = "";
+    /** The emergency items list: no Ore button, and each row has a timer that selected rows share. */
+    private final boolean emergency;
+    private final java.util.Set<Integer> selected = new java.util.TreeSet<>();
+    private int anchor = -1;
+    private long generalSeconds;
 
     ItemListScreen(GuiScreen parent, String text, Consumer<String> accepted) {
+        this(parent, text, accepted, false, 0);
+    }
+
+    /** The editor of the book's emergency items; {@code generalSeconds} is the general cooldown entries default to. */
+    ItemListScreen(GuiScreen parent, String text, Consumer<String> accepted, boolean emergency, long generalSeconds) {
         this.parent = parent;
         this.accepted = accepted;
+        this.emergency = emergency;
+        this.generalSeconds = generalSeconds;
         entries.addAll(parse(text));
     }
 
@@ -126,7 +138,7 @@ final class ItemListScreen extends GuiScreen {
         Rect win = win();
         Ui.shadow(win);
         Ui.window(win, HEADER);
-        fontRenderer.drawStringWithShadow("Item List", win.x() + 8, win.y() + 10, 0xFFFFFF);
+        fontRenderer.drawStringWithShadow(emergency ? "Emergency Items" : "Item List", win.x() + 8, win.y() + 10, 0xFFFFFF);
 
         Rect add = addR(win);
         Ui.vanillaButton(add, add.contains(mouseX, mouseY));
@@ -152,6 +164,10 @@ final class ItemListScreen extends GuiScreen {
         }
         scroller.draw();
 
+        if (emergency) {
+            fontRenderer.drawStringWithShadow(selected.size() > 1 ? selected.size() + " selected" : "Ctrl/Shift+click selects rows",
+                    win.x() + 8, win.y() + win.height() - 21, 0x9A9AAA);
+        }
         Rect ok = okR(win);
         Rect no = noR(win);
         Ui.dialogButton(ok, true, ok.contains(mouseX, mouseY));
@@ -169,8 +185,11 @@ final class ItemListScreen extends GuiScreen {
     private void drawRow(int i, Rect row, Rect list, int mouseX, int mouseY) {
         DataNode.Compound entry = entries.get(i);
         // The row is added first so the buttons on it, which are added after, are looked at first.
-        hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> edit(i)});
+        hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> rowClicked(i)});
         boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
+        if (emergency && selected.contains(i)) {
+            net.minecraft.client.gui.Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x553C78D8);
+        }
         if (over) {
             com.levviata.reflib.gui.Draw.hoverOverlay(row);
         }
@@ -192,7 +211,10 @@ final class ItemListScreen extends GuiScreen {
         Rect del = new Rect(row.x() + row.width() - 4 - 13, row.y() + 6, 13, 13);
         Ui.closeButton(del, del.contains(mouseX, mouseY) && list.contains(mouseX, mouseY));
         int right = del.x() - 4;
-        boolean ore = !OreLists.namesOf(entry).isEmpty();
+        if (emergency) {
+            right = drawTimerButton(i, entry, del, row, list, mouseX, mouseY);
+        }
+        boolean ore = !emergency && !OreLists.namesOf(entry).isEmpty();
         if (ore) {
             Rect oreR = new Rect(del.x() - 4 - 24, row.y() + 6, 24, 13);
             boolean overOre = oreR.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
@@ -208,7 +230,87 @@ final class ItemListScreen extends GuiScreen {
         String oreName = OreLists.oreOf(entry);
         String name = (count > 1 ? "\u00a7bx" + count + " \u00a7f" : "") + (oreName != null ? oreName : icon.getDisplayName());
         Ui.drawText(fontRenderer, name, row.x() + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, right - row.x() - 34));
-        hits.add(new Object[] {RewardTablesScreen.clip(del, list), (Runnable) () -> entries.remove(i)});
+        hits.add(new Object[] {RewardTablesScreen.clip(del, list), (Runnable) () -> removeRow(i)});
+    }
+
+    private int drawTimerButton(int i, DataNode.Compound entry, Rect del, Rect row, Rect list, int mouseX, int mouseY) {
+        boolean own = com.levviata.reflibquests.model.EmergencyStore.hasOwnTimer(entry);
+        long seconds = com.levviata.reflibquests.model.EmergencyStore.timerSeconds(entry, DataNode.Compound.empty()
+                .with(com.levviata.reflibquests.model.EmergencyStore.COOLDOWN_KEY, generalSeconds));
+        String label = !own ? "Default" : seconds == 0 ? "None" : com.levviata.reflibquests.model.EmergencyStore.format(seconds * 20);
+        int w = Math.max(40, fontRenderer.getStringWidth(label) + 10);
+        Rect r = new Rect(del.x() - 4 - w, row.y() + 6, w, 13);
+        boolean overR = r.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
+        Ui.vanillaButton(r, overR);
+        fontRenderer.drawStringWithShadow(label, r.x() + (w - fontRenderer.getStringWidth(label)) / 2f, r.y() + 3, own ? 0xFFE08A : 0xFFFFFF);
+        if (overR) {
+            int targets = selected.contains(i) ? selected.size() : 1;
+            hoverTip = "Timer: " + (!own ? "the general cooldown" : seconds == 0 ? "no cooldown" : label)
+                    + (targets > 1 ? "\n\u00a77Changes all " + targets + " selected rows" : "");
+        }
+        hits.add(new Object[] {RewardTablesScreen.clip(r, list), (Runnable) () -> editTimer(i)});
+        return r.x() - 4;
+    }
+
+    /** Opens the timer dialog for the row, or for every selected row when the row is one of them. */
+    private void editTimer(int i) {
+        List<Integer> targets = selected.contains(i) ? new ArrayList<>(selected) : List.of(i);
+        DataNode.Compound first = entries.get(targets.get(0));
+        Long start = com.levviata.reflibquests.model.EmergencyStore.hasOwnTimer(first)
+                ? Long.valueOf(first.getLong(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY, 0)) : null;
+        String title = targets.size() > 1 ? "Timer of " + targets.size() + " entries" : "Timer of this entry";
+        mc.displayGuiScreen(new TimerDialogScreen(this, title, start, generalSeconds, seconds -> {
+            for (int k : targets) {
+                if (k >= 0 && k < entries.size()) {
+                    DataNode.Compound e = entries.get(k);
+                    entries.set(k, seconds == null ? e.without(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY)
+                            : e.with(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY, seconds.longValue()));
+                }
+            }
+        }));
+    }
+
+    /** A click on a row edits it; in the emergency editor Ctrl toggles it in the selection and Shift selects a range. */
+    private void rowClicked(int i) {
+        if (!emergency || !isCtrlKeyDown() && !isShiftKeyDown()) {
+            edit(i);
+            return;
+        }
+        if (isShiftKeyDown() && anchor >= 0 && anchor < entries.size()) {
+            if (!isCtrlKeyDown()) {
+                selected.clear();
+            }
+            for (int k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) {
+                selected.add(k);
+            }
+            return;
+        }
+        if (!selected.remove(i)) {
+            selected.add(i);
+        }
+        anchor = i;
+    }
+
+    /** The entry a picked item makes, which keeps the timer the old one had. */
+    private static DataNode.Compound keepTimer(DataNode.Compound old, DataNode.Compound made) {
+        return old.has(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY)
+                ? made.with(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY, old.get(com.levviata.reflibquests.model.EmergencyStore.TIMER_KEY))
+                : made;
+    }
+
+    private void removeRow(int i) {
+        entries.remove(i);
+        java.util.Set<Integer> shifted = new java.util.TreeSet<>();
+        for (int k : selected) {
+            if (k < i) {
+                shifted.add(k);
+            } else if (k > i) {
+                shifted.add(k - 1);
+            }
+        }
+        selected.clear();
+        selected.addAll(shifted);
+        anchor = -1;
     }
 
     private static DataNode.Compound entrySpec(ItemStack stack, int count) {
@@ -228,7 +330,7 @@ final class ItemListScreen extends GuiScreen {
             return;
         }
         ItemStack stack = selectorStack(entry);
-        SelectorScreen screen = SelectorScreen.items(this, true, (picked, n) -> entries.set(i, entrySpec(picked, n)));
+        SelectorScreen screen = SelectorScreen.items(this, true, (picked, n) -> entries.set(i, keepTimer(entry, entrySpec(picked, n))));
         if (stack != null) {
             screen.preselectItem(stack).preselectCount(ItemEntries.entryCount(entry));
         }
@@ -336,6 +438,11 @@ final class ItemListScreen extends GuiScreen {
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
+        } else if (emergency && keyCode == Keyboard.KEY_A && isCtrlKeyDown()) {
+            selected.clear();
+            for (int k = 0; k < entries.size(); k++) {
+                selected.add(k);
+            }
         } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && isShiftKeyDown()) {
             accept();
         }

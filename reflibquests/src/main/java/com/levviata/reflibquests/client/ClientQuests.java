@@ -143,6 +143,26 @@ public final class ClientQuests {
         return pins;
     }
 
+    private static long[] emergencyRemaining = new long[0];
+    private static long emergencyAt;
+
+    /** What the server says about the emergency entries; the countdown runs from the world time of this moment. */
+    public static void onEmergency(long[] remaining) {
+        emergencyRemaining = remaining.clone();
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        emergencyAt = mc.world == null ? 0 : mc.world.getTotalWorldTime();
+    }
+
+    /** Ticks until the entry can be claimed again, 0 when it is ready (or the server has not said anything yet). */
+    public static long emergencyRemaining(int index) {
+        if (index < 0 || index >= emergencyRemaining.length) {
+            return 0;
+        }
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        long passed = mc.world == null ? 0 : Math.max(0, mc.world.getTotalWorldTime() - emergencyAt);
+        return Math.max(0, emergencyRemaining[index] - passed);
+    }
+
     private static java.util.List<String> autoPins = java.util.List.of();
     private static String autoPinTitle = "";
     private static Object autoPinKey;
@@ -235,6 +255,7 @@ public final class ClientQuests {
         progress = null;
         engine = null;
         pins = java.util.List.of();
+        emergencyRemaining = new long[0];
         canEdit = false;
         idMap = IdMap.withBuiltin(DataNode.Compound.empty());
         ClientAdvancements.clear();

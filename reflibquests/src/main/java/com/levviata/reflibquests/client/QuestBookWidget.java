@@ -19,6 +19,7 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -1602,6 +1603,15 @@ final class QuestBookWidget extends Widget {
         if (claimable) {
             Ui.alert(x + 12, bagY - 3, 9);
         }
+
+        Rect emergency = new Rect(x, y, 20, 20);
+        Ui.vanillaButton(emergency, emergency.contains(mouseX, mouseY));
+        RenderHelper.enableGUIStandardItemLighting();
+        mc().getRenderItem().renderItemAndEffectIntoGUI(new ItemStack(Blocks.ENDER_CHEST), emergency.x() + 2, emergency.y() + 2);
+        RenderHelper.disableStandardItemLighting();
+        GlStateManager.disableLighting();
+        hits.add(new Hit(emergency, () -> mc().displayGuiScreen(new EmergencyItemsScreen(mc().currentScreen)), "Emergency Items"));
+        y += 22;
 
         ClientPrefs.ensureLoaded();
         Rect autoPin = new Rect(x, y, 20, 20);

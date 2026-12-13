@@ -129,6 +129,37 @@ public final class LegacyModernizer {
         book.reindex();
     }
 
+    /** A legacy emergency item is written as {@code "id count damage"}, with count and damage optional. */
+    private DataNode.Compound emergencyItem(String text) {
+        String[] part = text.strip().split("\\s+");
+        if (part.length == 0 || part[0].isEmpty()) {
+            return null;
+        }
+        long count = 1;
+        int damage = 0;
+        try {
+            if (part.length > 1) {
+                count = Math.max(1, Long.parseLong(part[1]));
+            }
+            if (part.length > 2) {
+                damage = Math.max(0, Integer.parseInt(part[2]));
+            }
+        } catch (NumberFormatException ex) {
+            note("unresolved", text, "", "emergency item has a count or damage that is not a number, so it was left out");
+            return null;
+        }
+        if (part.length > 3) {
+            note("unresolved", text, "", "emergency item has data after the damage value, which is not read, so it was left out");
+            return null;
+        }
+        DataNode.Compound spec = item(DataNode.Compound.empty().with("id", part[0]).with("damage", damage));
+        if (spec == null) {
+            note("unresolved", text, "", "emergency item has no 26.1.2 equivalent, so it was left out");
+            return null;
+        }
+        return spec.with("count", count);
+    }
+
     private DataNode.Compound settings(DataNode.Compound old) {
         DataNode.Compound s = DataNode.Compound.empty();
         for (String key : List.of("default_reward_team", "default_consume_items", "default_autoclaim_rewards", "default_quest_shape",
@@ -136,6 +167,17 @@ public final class LegacyModernizer {
             if (old.has(key)) {
                 s = s.with(key, old.get(key));
             }
+        }
+        where = "book settings";
+        List<DataNode> emergency = new ArrayList<>();
+        for (DataNode n : old.getList("emergency_items")) {
+            DataNode.Compound spec = n instanceof DataNode.Compound c ? emergencyItem(c.getString("item", "")) : null;
+            if (spec != null) {
+                emergency.add(spec);
+            }
+        }
+        if (!emergency.isEmpty()) {
+            s = s.with("emergency_items", new DataNode.Lst(emergency));
         }
         DataNode cooldown = old.get("emergency_items_cooldown");
         if (cooldown instanceof DataNode.Str t) {

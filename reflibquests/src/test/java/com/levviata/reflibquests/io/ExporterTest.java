@@ -112,6 +112,38 @@ class ExporterTest {
     }
 
     @Test
+    void emergencyItemsAreExportedAsIdAndCountWithoutTimersOrOreEntries() throws IOException {
+        Path src = dir.resolve("emergency-src");
+        Files.createDirectories(src.resolve("chapters"));
+        Files.writeString(src.resolve("data.json5"), "{ version: 13, emergency_items_cooldown: 300, emergency_items: ["
+                + "{ id: \"minecraft:oak_planks\", count: 1 }, { id: \"minecraft:stripped_jungle_log\", count: 1 }, { id: \"minecraft:birch_fence\", count: 1 } ] }");
+        Files.writeString(src.resolve("chapter_groups.json5"), "{ chapter_groups: [] }");
+        QuestBook book = UpstreamImporter.load(src).book();
+        assertEquals(3, book.settings.getList("emergency_items").size());
+
+        var items = new java.util.ArrayList<DataNode>(book.settings.getList("emergency_items"));
+        items.set(0, ((DataNode.Compound) items.get(0)).with("timer", 90L));
+        items.add(DataNode.Compound.empty().with("id", "minecraft:log"));
+        items.add(DataNode.Compound.empty().with("ore", "logWood"));
+        book.settings = book.settings.with("emergency_items", new DataNode.Lst(items));
+
+        Path out = dir.resolve("emergency-out");
+        UpstreamExporter.export(book, out);
+        var written = DataFilesRead.read(out.resolve("data.json5"));
+        var list = written.getList("emergency_items");
+        assertEquals(4, list.size(), "the ore entry is left out");
+        for (DataNode n : list) {
+            var c = (DataNode.Compound) n;
+            assertFalse(c.has("timer"), "FTB has no per-entry timer");
+            assertTrue(c.has("count"), "the count is always written");
+            assertTrue(c.has("id"));
+        }
+        assertEquals("minecraft:oak_planks", ((DataNode.Compound) list.get(0)).getString("id", ""));
+        assertEquals("minecraft:birch_fence", ((DataNode.Compound) list.get(2)).getString("id", ""));
+        assertEquals(300, written.getInt("emergency_items_cooldown", 0));
+    }
+
+    @Test
     void tagsAndStageRewardFtbSavedAreKept() throws IOException {
         Path src = dir.resolve("ftb2");
         Files.createDirectories(src.resolve("chapters"));

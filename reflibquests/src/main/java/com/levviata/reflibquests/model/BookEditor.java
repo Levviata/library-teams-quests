@@ -350,6 +350,43 @@ public final class BookEditor {
         return Result.OK;
     }
 
+    /**
+     * The emergency items a book setting holds, written as an SNBT list. Each entry keeps its item (or ore) and count,
+     * and an optional {@code timer} in seconds that stands in for the general cooldown; 0 means no cooldown.
+     * Returns null when the text does not read or an entry is not usable.
+     */
+    static DataNode.Lst parseEmergencyItems(String text) {
+        if (text.isEmpty()) {
+            return new DataNode.Lst(List.of());
+        }
+        DataNode parsed;
+        try {
+            parsed = com.levviata.reflib.api.data.Snbt.parse("{l:" + text + "}").get("l");
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        if (!(parsed instanceof DataNode.Lst l) || l.items().size() > EmergencyStore.MAX_ENTRIES) {
+            return null;
+        }
+        List<DataNode> out = new ArrayList<>();
+        for (DataNode n : l.items()) {
+            if (!(n instanceof DataNode.Compound c) || c.getString("id", "").isEmpty() && c.getString("ore", "").isEmpty()) {
+                return null;
+            }
+            long count = Math.max(1, Math.min(Integer.MAX_VALUE, c.getLong("count", 1)));
+            c = count == 1 && !c.has("count") ? c : c.with("count", count);
+            if (c.has(EmergencyStore.TIMER_KEY)) {
+                long seconds = c.getLong(EmergencyStore.TIMER_KEY, -1);
+                if (seconds < 0 || seconds > EmergencyStore.MAX_SECONDS) {
+                    return null;
+                }
+                c = c.with(EmergencyStore.TIMER_KEY, seconds);
+            }
+            out.add(c);
+        }
+        return new DataNode.Lst(out);
+    }
+
     public Result setBookProp(String key, String value) {
         if (key == null || value == null) {
             return Result.INVALID;
@@ -407,6 +444,13 @@ public final class BookEditor {
                     return Result.INVALID;
                 }
                 s = s.with(key, v.equals("true"));
+            }
+            case "emergency_items" -> {
+                DataNode.Lst list = parseEmergencyItems(v);
+                if (list == null) {
+                    return Result.INVALID;
+                }
+                s = list.items().isEmpty() ? s.without(key) : s.with(key, list);
             }
             case "emergency_items_cooldown" -> {
                 int n;

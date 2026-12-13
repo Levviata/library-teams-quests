@@ -56,6 +56,21 @@ class LegacyImporterTest {
     }
 
     @Test
+    void emergencyItemsAreReadFromTheLegacyIdCountDamageText() throws IOException {
+        var m = LegacyModernizer.builtin();
+        var book = new com.levviata.reflibquests.model.QuestBook();
+        book.settings = com.levviata.reflib.api.data.Snbt.parse("{ emergency_items: [{ item: \"minecraft:leaves 1 2\" }, { item: \"minecraft:log 3 2\" },"
+                + " { item: \"minecraft:lapis_ore\" }, { item: \"minecraft:log x\" }], emergency_items_cooldown: \"5m\" }");
+        m.modernize(book);
+        var list = book.settings.getList("emergency_items");
+        assertEquals(3, list.size(), "the entry with a count that is not a number is left out");
+        assertEquals(1, ((com.levviata.reflib.api.data.DataNode.Compound) list.get(0)).getLong("count", 0));
+        assertEquals(3, ((com.levviata.reflib.api.data.DataNode.Compound) list.get(1)).getLong("count", 0));
+        assertEquals(1, ((com.levviata.reflib.api.data.DataNode.Compound) list.get(2)).getLong("count", 0), "no count means 1");
+        assertEquals(300, book.settings.getInt("emergency_items_cooldown", 0));
+    }
+
+    @Test
     void aChapterFolderTheIndexDoesNotListIsSkipped(@TempDir Path root) throws IOException {
         folder(root);
         write(root.resolve("chapters/cccc3333/chapter.snbt"), "{ title: \"Orphan\" }");
