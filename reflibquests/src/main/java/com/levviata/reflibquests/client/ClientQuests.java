@@ -9,6 +9,10 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraft.util.text.event.ClickEvent;
+
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.ReflibQuestsMod;
 import com.levviata.reflibquests.io.BookCodec;
@@ -163,6 +167,24 @@ public final class ClientQuests {
         }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
         emergencyAt = mc.world == null ? 0 : mc.world.getTotalWorldTime();
+    }
+
+    /**
+     * The chat line after a save. The click is added here because chat from a server cannot open files, and only the
+     * host has the folder on this computer.
+     */
+    public static void onSaveResult(boolean ok, String detail) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        if (mc.player == null) {
+            return;
+        }
+        TextComponentString head = new TextComponentString(ok ? "Success: " : "Failure: ");
+        head.getStyle().setColor(ok ? TextFormatting.GREEN : TextFormatting.RED);
+        TextComponentString body = new TextComponentString(detail);
+        if (ok && mc.isIntegratedServerRunning()) {
+            body.getStyle().setUnderlined(true).setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, detail));
+        }
+        mc.player.sendMessage(new TextComponentString("").appendSibling(head).appendSibling(body));
     }
 
     /** Ticks until the entry can be claimed again, 0 when it is ready (or the server has not said anything yet). */

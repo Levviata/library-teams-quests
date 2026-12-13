@@ -75,6 +75,7 @@ public final class QuestNet {
                 .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit))
                 .register(SyncHistory.class, Side.CLIENT, (m, c) -> ClientQuests.onHistory(m.undo, m.redo, m.undoLabel, m.redoLabel))
                 .register(SyncDelta.class, Side.CLIENT, (m, c) -> ClientQuests.onDelta(m.data))
+                .register(SaveResult.class, Side.CLIENT, (m, c) -> ClientQuests.onSaveResult(m.ok, m.detail))
                 .register(RequestAdvancements.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -82,6 +83,35 @@ public final class QuestNet {
                     }
                 })
                 .register(SyncAdvancements.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientAdvancements.onList(m.data));
+    }
+
+    public static void sendSaveResult(EntityPlayerMP player, boolean ok, String detail) {
+        channel.sendTo(new SaveResult(ok, detail.length() > 1000 ? detail.substring(0, 1000) : detail), player);
+    }
+
+    /** How a save of the quest files went: the folder written, or what went wrong. */
+    public static final class SaveResult implements ReflibMessage {
+        boolean ok;
+        String detail = "";
+
+        public SaveResult() {}
+
+        SaveResult(boolean ok, String detail) {
+            this.ok = ok;
+            this.detail = detail;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeBoolean(ok);
+            buf.writeString(detail);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            ok = buf.readBoolean();
+            detail = buf.readString(1000);
+        }
     }
 
     public static void sendToast(EntityPlayerMP player, String title, String text) {

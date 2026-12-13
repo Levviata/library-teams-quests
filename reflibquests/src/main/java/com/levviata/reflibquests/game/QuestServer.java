@@ -19,9 +19,11 @@ import java.util.UUID;
 
 import javax.annotation.Nullable;
 
+import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraft.util.text.TextFormatting;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.MinecraftForge;
 
@@ -247,8 +249,7 @@ public final class QuestServer {
             return;
         }
         if (op.equals("save_now")) {
-            exportBook();
-            player.sendMessage(new TextComponentString("[Quests] Saved the quest files on the server."));
+            saveNow(player);
             return;
         }
         if ((op.equals("reset_progress") || op.equals("complete_quest")) && args.getBool("all", false)) {
@@ -549,13 +550,33 @@ public final class QuestServer {
         }
     }
 
-    public void exportBook() {
+    /** Writes the quest files now; returns null when it worked, else what went wrong. */
+    public String exportBook() {
         waitForExport();
         bookDirty = false;
-        writeBook();
+        return writeBook();
     }
 
-    private void writeBook() {
+    /** What Save Now and {@code /rquests export} do: writes the quest files and tells the sender how it went. */
+    public void saveNow(ICommandSender sender) {
+        if (exporter != null) {
+            // Edits may be waiting for the running save to end; this save waits behind them.
+            deferredEdits.add(() -> saveNow(sender));
+            return;
+        }
+        String error = exportBook();
+        boolean ok = error == null;
+        String detail = ok ? questFolder().getAbsoluteFile().toPath().normalize().toString() : error;
+        if (sender instanceof EntityPlayerMP player) {
+            QuestNet.sendSaveResult(player, ok, detail);
+        } else {
+            TextComponentString head = new TextComponentString(ok ? "Success: " : "Failure: ");
+            head.getStyle().setColor(ok ? TextFormatting.GREEN : TextFormatting.RED);
+            sender.sendMessage(new TextComponentString("").appendSibling(head).appendSibling(new TextComponentString(detail)));
+        }
+    }
+
+    private String writeBook() {
         long started = System.currentTimeMillis();
         try {
             if (!backedUp && questFolder().isDirectory()) {
@@ -564,9 +585,11 @@ public final class QuestServer {
             }
             UpstreamExporter.export(book, questFolder().toPath());
             ReflibQuestsMod.LOGGER.info("Saved the quest book to {} ({} ms)", questFolder(), System.currentTimeMillis() - started);
+            return null;
         } catch (IOException | RuntimeException ex) {
             bookDirty = true;
             ReflibQuestsMod.LOGGER.error("Cannot save the quest book: {}", ex.getMessage(), ex);
+            return ex.toString();
         }
     }
 

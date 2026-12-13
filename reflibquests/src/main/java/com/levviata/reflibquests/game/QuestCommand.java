@@ -91,8 +91,7 @@ public final class QuestCommand extends CommandBase {
                 say(sender, "Reloaded: " + qs.book().chapters().size() + " chapters, " + qs.book().allQuests().size() + " quests.");
                 return;
             case "export":
-                qs.exportBook();
-                say(sender, "Quest book saved to " + qs.questFolder());
+                qs.saveNow(sender);
                 return;
             case "problems":
                 say(sender, qs.inertTasks().isEmpty() ? "No inert tasks." : qs.inertTasks().size() + " inert task(s):");
