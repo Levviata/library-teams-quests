@@ -141,7 +141,7 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     Importing FTB Quest 1.12.2 and 26.1.2 quest books are supported, 26.1.2 importing will not be maintained.
     <p></p>BEFORE IMPORTING, back up your files, because this is a destructive action (the format is changed this mod's)
     <p></p>To import, put your quest book files at config/reflibquests.
-    <p></p>
+    <br><br>
     <p></p> To export, run /rquests export (or /rq export) with cheats enabled. Save Now (to Server) also exports your quest book (needs Edit Mode on).
     <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
 </details>
