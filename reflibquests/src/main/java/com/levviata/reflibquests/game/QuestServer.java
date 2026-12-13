@@ -35,6 +35,7 @@ import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.io.BookCodec;
 import com.levviata.reflibquests.io.Gz;
 import com.levviata.reflibquests.io.IdMap;
+import com.levviata.reflibquests.io.LegacyImporter;
 import com.levviata.reflibquests.io.QuestBackup;
 import com.levviata.reflibquests.io.UpstreamExporter;
 import com.levviata.reflibquests.net.QuestNet;
@@ -179,6 +180,9 @@ public final class QuestServer {
             } catch (IOException ex) {
                 ReflibQuestsMod.LOGGER.error("Cannot read {}: {}", mapFile, ex.getMessage());
             }
+        }
+        if (LegacyImporter.applies(questFolder().toPath())) {
+            backupBeforeConversion();
         }
         UpstreamImporter.Result r = UpstreamImporter.load(questFolder().toPath());
         book = r.book();
@@ -591,6 +595,21 @@ public final class QuestServer {
             bookDirty = true;
             ReflibQuestsMod.LOGGER.error("Cannot save the quest book: {}", ex.getMessage(), ex);
             return ex.toString();
+        }
+    }
+
+    /**
+     * Zips the old quest files before they are converted. These backups have a folder of their own and are never
+     * deleted. A failure is only logged: the conversion itself writes nothing until the book is saved.
+     */
+    private void backupBeforeConversion() {
+        Path backups = configDir.toPath().resolve("backups");
+        Path target = backups.resolve("conversions/conversion-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date()) + ".zip");
+        try {
+            QuestBackup.zip(questFolder().toPath(), backups, target);
+            ReflibQuestsMod.LOGGER.info("Backed up the quest folder before converting it to {}", target);
+        } catch (IOException | RuntimeException ex) {
+            ReflibQuestsMod.LOGGER.error("Cannot back up the quest folder before converting it: {}", ex.getMessage(), ex);
         }
     }
 

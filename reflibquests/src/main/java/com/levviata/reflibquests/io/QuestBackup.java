@@ -27,7 +27,7 @@ public final class QuestBackup {
 
     /** Zips {@code source} into {@code target}, leaving out {@code backups} in case it lies inside the source. */
     public static void zip(Path source, Path backups, Path target) throws IOException {
-        Files.createDirectories(backups);
+        Files.createDirectories(target.getParent());
         // Written under another name first, so that a failed backup is never counted as one.
         Path part = target.resolveSibling(target.getFileName() + ".part");
         try {
