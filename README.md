@@ -12,9 +12,9 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Reflib library, Reflib Quests and Reflib Teams</li>
       </ul>
     </li>
-    <li>Tasks
+    <li>Tasks types
       <ul>
-        <li>Item, with Item List, NBT Mode, Ignore Damage and Ignore Metadata</li>
+        <li>Item, with Item List, NBT Mode, Ignore Damage and Ignore Metadata</li> (new options)
         <li>Fluid</li>
         <li>Forge Energy</li>
         <li>XP Levels</li>
@@ -32,7 +32,7 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Custom</li>
       </ul>
     </li>
-    <li>Rewards
+    <li>Rewards types
       <ul>
         <li>Item</li>
         <li>Choice</li>
@@ -51,7 +51,7 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     <li>Reward tables and crates
       <ul>
         <li>Reward table editor</li>
-        <li>Weight groups</li>
+        <li>Weight groups</li> (new)
         <li>Empty weight and loot size</li>
         <li>Loot crates, including drops from mobs and bosses</li>
       </ul>
@@ -70,7 +70,7 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     </li>
     <li>Editor
       <ul>
-        <li>Chapters and chapter groups</li>
+        <li>Chapters and chapter groups</li> (chapters can also be embedded inside a chapter group)
         <li>Quest, chapter, book and image properties</li>
         <li>10 quest shapes, size and icon scaling</li>
         <li>Description editor with rich text and page breaks</li>
@@ -87,10 +87,10 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     <li>Selectors
       <ul>
         <li>Item, fluid and image</li>
-        <li>Entity, dimension, biome and structure</li>
-        <li>Advancement and criterion</li>
-        <li>Ore dictionary</li>
-        <li>Search, sorting and ID entry</li>
+        <li>Entity, dimension, biome and structure</li> (dimension, biome, and structure are new)
+        <li>Advancement and criterion</li> (new)
+        <li>Ore dictionary</li> (new)
+        <li>Search, sorting and ID entry</li> (sorting and ID button are new)
       </ul>
     </li>
     <li>Player interface
@@ -134,14 +134,16 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
       </ul>
     </li>
   </ul>
+    "new" as in original features that only this mod has.
 </details>
 <details>
  <summary><h2>Importing and Exporting</h2></summary>
     Importing FTB Quest 1.12.2 and 26.1.2 quest books are supported, 26.1.2 importing will not be maintained.
     <p></p>BEFORE IMPORTING, back up your files, because this is a destructive action (the format is changed this mod's)
     <p></p>To import, put your quest book files at config/reflibquests.
-    <p></p>
-    <p></p> Exporting
+    <br><br>
+    <p></p> To export, run /rquests export (or /rq export) with cheats enabled. Save Now (to Server) also exports your quest book (needs Edit Mode on).
+    <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
 </details>
 
 ### disclaimer
