@@ -35,6 +35,7 @@ import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.io.BookCodec;
 import com.levviata.reflibquests.io.Gz;
 import com.levviata.reflibquests.io.IdMap;
+import com.levviata.reflibquests.io.QuestBackup;
 import com.levviata.reflibquests.io.UpstreamExporter;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.io.UpstreamImporter;
@@ -594,23 +595,15 @@ public final class QuestServer {
     }
 
     private void backupFolder() throws IOException {
-        Path source = questFolder().toPath();
-        Path target = new File(configDir, "backups/quests-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date())).toPath();
-        try (java.util.stream.Stream<Path> walk = Files.walk(source)) {
-            for (Path p : (Iterable<Path>) walk::iterator) {
-                if (p.startsWith(configDir.toPath().resolve("backups"))) {
-                    continue;
-                }
-                Path dest = target.resolve(source.relativize(p).toString());
-                if (Files.isDirectory(p)) {
-                    Files.createDirectories(dest);
-                } else {
-                    Files.createDirectories(dest.getParent());
-                    Files.copy(p, dest);
-                }
-            }
-        }
+        Path backups = configDir.toPath().resolve("backups");
+        Path target = backups.resolve("quests-" + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(new java.util.Date()) + ".zip");
+        QuestBackup.zip(questFolder().toPath(), backups, target);
         ReflibQuestsMod.LOGGER.info("Backed up the quest folder to {}", target);
+        try {
+            QuestBackup.prune(backups);
+        } catch (IOException ex) {
+            ReflibQuestsMod.LOGGER.warn("Cannot delete old quest backups: {}", ex.getMessage());
+        }
     }
 
     public void handleTogglePin(EntityPlayerMP player, String questId) {
