@@ -963,4 +963,34 @@ class BookEditorTest {
         assertFalse(engine.setTaskProgress(p, b.tasks.get(0).id(), 1, 3).isEmpty());
         assertTrue(p.isCompleted(b.id));
     }
+
+    @Test
+    void convertingATableNamedLikeAPresetFillsInTheCrate() {
+        Definitions.RewardTable legendary = ed.createTable("Legendary");
+        assertEquals(OK, ed.setTableProp(legendary.id, "loot_enabled", "true"));
+        DataNode.Compound crate = legendary.raw.getCompound("loot_crate");
+        assertEquals(0xFFC147, crate.getInt("color", 0));
+        assertEquals(190, crate.getCompound("drops").getInt("boss", 0));
+        assertEquals(1, crate.getCompound("drops").getInt("passive", 0));
+        assertEquals(true, crate.getBool("glow", false));
+
+        Definitions.RewardTable common = ed.createTable("  common ");
+        assertEquals(OK, ed.setTableProp(common.id, "loot_enabled", "true"));
+        assertEquals(350, common.raw.getCompound("loot_crate").getCompound("drops").getInt("passive", 0));
+        assertEquals(false, common.raw.getCompound("loot_crate").getBool("glow", false));
+
+        Definitions.RewardTable plain = ed.createTable("Igneous Rocks");
+        assertEquals(OK, ed.setTableProp(plain.id, "loot_enabled", "true"));
+        assertEquals(0xFFFFFF, plain.raw.getCompound("loot_crate").getInt("color", 0));
+        assertEquals(0, plain.raw.getCompound("loot_crate").getCompound("drops").getInt("monster", -1));
+    }
+
+    @Test
+    void convertingAgainKeepsTheCrateTheEditorChanged() {
+        Definitions.RewardTable rare = ed.createTable("Rare");
+        ed.setTableProp(rare.id, "loot_enabled", "true");
+        ed.setTableProp(rare.id, "loot_monster", "7");
+        ed.setTableProp(rare.id, "loot_enabled", "true");
+        assertEquals(7, rare.raw.getCompound("loot_crate").getCompound("drops").getInt("monster", 0));
+    }
 }

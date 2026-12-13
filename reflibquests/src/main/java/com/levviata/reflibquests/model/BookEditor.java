@@ -2550,8 +2550,7 @@ public final class BookEditor {
                 case "loot_enabled" -> {
                     if (value.equals("true")) {
                         if (!t.raw.has("loot_crate")) {
-                            t.raw = t.raw.with("loot_crate", DataNode.Compound.empty().with("string_id", t.id).with("color", 0xFFFFFF)
-                                    .with("drops", DataNode.Compound.empty().with("passive", 0).with("monster", 0).with("boss", 0)));
+                            t.raw = t.raw.with("loot_crate", LootPreset.crateFor(t.id, t.title));
                         }
                     } else if (value.equals("false")) {
                         t.raw = t.raw.without("loot_crate");
