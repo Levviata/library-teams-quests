@@ -270,7 +270,7 @@ public final class UpstreamExporter {
         for (var e : book.translations().entrySet()) {
             tables.put(e.getKey(), new LinkedHashMap<>(e.getValue()));
         }
-        Map<String, DataNode> main = tables.computeIfAbsent(book.fallbackLocale, l -> new LinkedHashMap<>());
+        Map<String, DataNode> main = tables.computeIfAbsent(book.editingLocale(), l -> new LinkedHashMap<>());
 
         Set<String> live = new HashSet<>();
         for (ChapterGroup g : book.groups()) {
@@ -314,6 +314,10 @@ public final class UpstreamExporter {
         }
         for (RewardTable t : book.tables().values()) {
             text(main, "reward_table." + t.id + ".title", t.title);
+        }
+        // Text that shows another language's words because the editing language has none yet is not saved into it.
+        for (String key : book.untranslated.keySet()) {
+            main.remove(key);
         }
         for (var e : tables.entrySet()) {
             Path dir = folder.resolve("lang").resolve(e.getKey());

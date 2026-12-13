@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import com.levviata.reflib.api.data.DataFiles;
@@ -61,9 +60,25 @@ public final class UpstreamImporter {
         readChapters(folder, book);
         readTables(folder, book);
         Translations.load(folder.resolve("lang"), ext, book, problems);
-        applyTranslations(book);
+        LangApply.apply(book, false);
         book.reindex();
         return new Result(book, problems, quests, tasks, rewards);
+    }
+
+    /**
+     * Reads the lang files of the folder again and puts the editing language's text into the open book. Text that has no
+     * translation yet keeps what it shows (see {@link LangApply}). Call it after the book was saved, so the files are current.
+     */
+    public static void reloadLanguage(Path folder, QuestBook book) {
+        UpstreamImporter importer = new UpstreamImporter();
+        if (Files.exists(folder.resolve("data.json5"))) {
+            importer.ext = ".json5";
+        } else if (Files.exists(folder.resolve("data.snbt"))) {
+            importer.ext = ".snbt";
+        }
+        book.translations().clear();
+        Translations.load(folder.resolve("lang"), importer.ext, book, importer.problems);
+        LangApply.apply(book, true);
     }
 
     private DataNode.Compound readFile(Path file) {
@@ -307,67 +322,6 @@ public final class UpstreamImporter {
             }
             book.tables().put(id, t);
         }
-    }
-
-    private void applyTranslations(QuestBook book) {
-        Map<String, DataNode> table = book.translations().get(book.fallbackLocale);
-        if (table == null && !book.translations().isEmpty()) {
-            table = book.translations().values().iterator().next();
-        }
-        if (table == null) {
-            return;
-        }
-        for (ChapterGroup g : book.groups()) {
-            g.title = text(table, "chapter_group." + g.id + ".title", g.title);
-        }
-        for (Chapter c : book.chapters()) {
-            c.title = text(table, "chapter." + c.id + ".title", c.title);
-            List<String> sub = list(table, "chapter." + c.id + ".chapter_subtitle");
-            if (!sub.isEmpty()) {
-                c.subtitle = sub;
-            }
-            for (int ii = 0; ii < c.images.size(); ii++) {
-                var img = c.images.get(ii);
-                String imageTitle = text(table, "image." + img.id() + ".title", "");
-                if (!imageTitle.isEmpty()) {
-                    c.images.set(ii, new com.levviata.reflibquests.model.Definitions.ChapterImage(img.id(), img.raw().with("title", imageTitle)));
-                }
-            }
-            for (Quest q : c.quests) {
-                q.title = text(table, "quest." + q.id + ".title", q.title);
-                q.subtitle = text(table, "quest." + q.id + ".quest_subtitle", q.subtitle);
-                for (int ti = 0; ti < q.tasks.size(); ti++) {
-                    Task old = q.tasks.get(ti);
-                    String taskTitle = text(table, "task." + old.id() + ".title", "");
-                    if (!taskTitle.isEmpty()) {
-                        q.tasks.set(ti, new Task(old.id(), old.type(), old.params().with("title", taskTitle)));
-                    }
-                }
-                List<String> desc = list(table, "quest." + q.id + ".quest_desc");
-                if (!desc.isEmpty()) {
-                    q.description = desc;
-                }
-            }
-        }
-        for (RewardTable t : book.tables().values()) {
-            t.title = text(table, "reward_table." + t.id + ".title", t.title);
-        }
-    }
-
-    private static String text(Map<String, DataNode> table, String key, String fallback) {
-        return table.get(key) instanceof DataNode.Str s ? s.value() : fallback;
-    }
-
-    private static List<String> list(Map<String, DataNode> table, String key) {
-        List<String> out = new ArrayList<>();
-        if (table.get(key) instanceof DataNode.Lst l) {
-            for (DataNode n : l.items()) {
-                if (n instanceof DataNode.Str s) {
-                    out.add(s.value());
-                }
-            }
-        }
-        return out;
     }
 
     private List<Path> listFiles(Path dir) {

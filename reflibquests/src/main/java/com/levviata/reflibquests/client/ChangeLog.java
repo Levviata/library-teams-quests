@@ -123,7 +123,7 @@ final class ChangeLog {
         }
     }
 
-    private static final java.util.Set<String> NOT_UNDOABLE = java.util.Set.of("reset_progress", "complete_quest", "save_now", "undo", "redo", "complete_task", "reset_task", "reset_reward", "save_theme", "delete_theme", "export_theme");
+    private static final java.util.Set<String> NOT_UNDOABLE = java.util.Set.of("reset_progress", "complete_quest", "save_now", "set_locale", "undo", "redo", "complete_task", "reset_task", "reset_reward", "save_theme", "delete_theme", "export_theme");
     private static final ArrayDeque<Desc> UNDO_STACK = new ArrayDeque<>();
     private static final ArrayDeque<Desc> REDO_STACK = new ArrayDeque<>();
 

@@ -29,6 +29,14 @@ public final class QuestBook {
     public java.util.Map<String, String> themeFiles = new java.util.TreeMap<>();
     public ProgressionMode progressionMode = ProgressionMode.LINEAR;
     public String fallbackLocale = "en_us";
+    /** The setting that holds the editing language: not an FTB Quests key, so it is left out when a book is read there. */
+    public static final String EDITING_LOCALE_KEY = "reflib_editing_locale";
+    /**
+     * Lang keys (see {@link LangKeys}) whose text has no translation in the editing language although the fallback language
+     * has one, each with the text it had when it was flagged. Such text is shown as it is but never saved into the editing
+     * language. Clients only use the keys.
+     */
+    public final Map<String, String> untranslated = new LinkedHashMap<>();
 
     private final List<ChapterGroup> groups = new ArrayList<>();
     private final List<Chapter> chapters = new ArrayList<>();
@@ -55,6 +63,12 @@ public final class QuestBook {
 
     public Map<String, Map<String, DataNode>> translations() {
         return translations;
+    }
+
+    /** The language the quest text is shown and saved in; the fallback language unless the book says otherwise. */
+    public String editingLocale() {
+        String own = settings.getString(EDITING_LOCALE_KEY, "");
+        return own.isBlank() ? fallbackLocale : own;
     }
 
     public void reindex() {

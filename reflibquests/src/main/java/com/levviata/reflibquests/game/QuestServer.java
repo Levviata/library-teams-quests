@@ -257,6 +257,10 @@ public final class QuestServer {
             saveNow(player);
             return;
         }
+        if (op.equals("set_locale")) {
+            handleLocale(player, args.getString("key", ""), args.getString("value", ""));
+            return;
+        }
         if ((op.equals("reset_progress") || op.equals("complete_quest")) && args.getBool("all", false)) {
 
             TeamProgress team = progressOf(player);
@@ -330,6 +334,7 @@ public final class QuestServer {
             settleItemLists();
             findInertTasks();
             pins.prune(book);
+            com.levviata.reflibquests.model.LangKeys.prune(book);
             bookDirty = true;
             if (history.lastNeedsFullSync) {
                 changed(true);
@@ -348,11 +353,52 @@ public final class QuestServer {
         if (open != null) {
             history.commit(book, open);
         }
+        book.untranslated.keySet().removeAll(com.levviata.reflibquests.model.LangKeys.keysOf(op, args));
         ReflibQuestsMod.LOGGER.info("{} edited the quest book: {}", player.getName(), op);
         editApplied(op);
         if (op.equals("set_task_prop") && args.getString("key", "").equals("min_submitted")) {
             settleItemLists();
         }
+    }
+
+    /**
+     * Changes the editing language or the fallback language. What is on screen is saved first, into the language it
+     * belongs to, then the lang files are read again and the text of the new language is loaded. Text the new editing
+     * language has no translation for keeps what it shows and is flagged (see {@code LangApply}).
+     */
+    private void handleLocale(EntityPlayerMP player, String key, String raw) {
+        boolean editingKey = key.equals("editing_locale");
+        if (!editingKey && !key.equals("fallback_locale")) {
+            player.sendMessage(new TextComponentString("[Quests] Edit refused: unknown language setting."));
+            return;
+        }
+        String value = raw.strip();
+        if (!value.isEmpty() && !value.matches("[a-z]{2}_[a-z]{2}")) {
+            player.sendMessage(new TextComponentString("[Quests] Edit refused: a language is written like en_us."));
+            return;
+        }
+        String oldEditing = book.editingLocale();
+        String oldFallback = book.fallbackLocale;
+        String newFallback = editingKey ? oldFallback : (value.isEmpty() ? "en_us" : value);
+        String newEditing = editingKey ? (value.isEmpty() ? oldFallback : value) : oldEditing;
+        if (newEditing.equals(oldEditing) && newFallback.equals(oldFallback)) {
+            return;
+        }
+        String error = exportBook();
+        if (error != null) {
+            player.sendMessage(new TextComponentString("[Quests] Edit refused: the text in " + oldEditing + " could not be saved, so the language was not changed (" + error + ")."));
+            return;
+        }
+        book.fallbackLocale = newFallback;
+        // The editing language is always written down, so changing the fallback language never changes it by itself.
+        book.settings = book.settings.with(QuestBook.EDITING_LOCALE_KEY, newEditing);
+        UpstreamImporter.reloadLanguage(questFolder().toPath(), book);
+        history.clear();
+        ReflibQuestsMod.LOGGER.info("{} changed the quest languages: editing {} -> {}, fallback {} -> {}", player.getName(), oldEditing, newEditing, oldFallback, newFallback);
+        changed(false);
+        int missing = book.untranslated.size();
+        player.sendMessage(new TextComponentString("[Quests] Editing in " + newEditing + (newFallback.equals(newEditing) ? "" : " (fallback " + newFallback + ")")
+                + ". " + (missing == 0 ? "Everything has a translation." : missing + " text(s) have no translation yet: they show the previous text and are not saved until you edit them.")));
     }
 
     private void handleThemeOp(EntityPlayerMP player, String op, com.levviata.reflib.api.data.DataNode.Compound args) {
@@ -485,6 +531,7 @@ public final class QuestServer {
 
     private void changed(boolean structural) {
         book.reindex();
+        com.levviata.reflibquests.model.LangKeys.prune(book);
         if (structural) {
             tracker.rebuild();
             findInertTasks();

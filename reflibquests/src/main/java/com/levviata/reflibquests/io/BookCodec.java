@@ -54,11 +54,20 @@ public final class BookCodec {
                 .with("themes", themes)
                 .with("mode", b.progressionMode.name())
                 .with("locale", b.fallbackLocale)
+                .with("untranslated", untranslatedKeys(b))
                 .with("settings", b.settings)
                 .with("idMap", idMap)
                 .with("groups", new DataNode.Lst(groups))
                 .with("chapters", new DataNode.Lst(chapters))
                 .with("tables", new DataNode.Lst(tables));
+    }
+
+    private static DataNode.Lst untranslatedKeys(QuestBook b) {
+        List<DataNode> keys = new ArrayList<>();
+        for (String key : b.untranslated.keySet()) {
+            keys.add(new DataNode.Str(key));
+        }
+        return new DataNode.Lst(keys);
     }
 
     public static DataNode.Compound chapterData(Chapter c) {
@@ -267,6 +276,11 @@ public final class BookCodec {
         QuestBook b = new QuestBook();
         b.progressionMode = ProgressionMode.parse(c.getString("mode", "LINEAR"), ProgressionMode.LINEAR);
         b.fallbackLocale = c.getString("locale", "en_us");
+        for (DataNode key : c.getList("untranslated")) {
+            if (key instanceof DataNode.Str text) {
+                b.untranslated.put(text.value(), "");
+            }
+        }
         b.settings = c.getCompound("settings");
         for (java.util.Map.Entry<String, DataNode> t : c.getCompound("themes").entries().entrySet()) {
             if (t.getValue() instanceof DataNode.Str text) {

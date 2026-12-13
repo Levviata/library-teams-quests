@@ -44,6 +44,7 @@ final class BookSettingsScreen extends SettingsScreen {
         values.put("emergency_items", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(s.getList("emergency_items"))));
         values.put("drop_loot_crates", String.valueOf(s.getBool("drop_loot_crates", false)));
         values.put("fallback_locale", book.fallbackLocale);
+        values.put("editing_locale", book.editingLocale());
         values.put("grid_scale", String.valueOf(s.getDouble("grid_scale", 0.5)));
         values.put("hide_excluded_quests", String.valueOf(s.getBool("hide_excluded_quests", false)));
         values.put("detection_delay", String.valueOf(s.getInt("detection_delay", 20)));
@@ -91,8 +92,12 @@ final class BookSettingsScreen extends SettingsScreen {
                 new ItemListScreen(this, values.get("emergency_items"), done::accept, true, parseSeconds(values.get("emergency_items_cooldown"))));
         unusedBool("Mobs Drop Loot Crates", "drop_loot_crates", "Mobs killed by a player can drop loot crates, using the weights below and on each reward table.");
         text("Fallback Locale", () -> values.get("fallback_locale"), v -> values.put("fallback_locale", v))
-                .tip("Locale to use when a translation is missing\n"
-                        + "Players can change it in Preferences\nEmpty means 'en_us'");
+                .tip("The language that has every text, like en_us\n"
+                        + "A text counts as untranslated when this language has it and the Editing Language doesn't\nEmpty means 'en_us'");
+        text("Editing Language", () -> values.get("editing_locale"), v -> values.put("editing_locale", v))
+                .tip("The language the quest text is shown, edited and saved in, for everybody\n"
+                        + "Changing it saves the current text first, then loads the new language\n"
+                        + "Text it has no translation for keeps its current words and isn't saved until you edit it");
         number("Grid Scale", false, () -> values.get("grid_scale"),
                 v -> values.put("grid_scale", String.valueOf(Math.max(0.0625, Math.min(16.0, Double.parseDouble(v))))))
                 .tip("Saved in the book, but Reflib Quests ignores it for now.");
@@ -208,6 +213,11 @@ final class BookSettingsScreen extends SettingsScreen {
                 if (iconEdit != null) {
                     TableEdits.send("set_icon", iconEdit);
                 }
+                continue;
+            }
+            if (key.equals("fallback_locale") || key.equals("editing_locale")) {
+                // These save the book and read the language files again, so they go to the server at once and not with the queued edits.
+                TableEdits.send("set_locale", DataNode.Compound.empty().with("key", key).with("value", v.strip()));
                 continue;
             }
             switch (key) {
