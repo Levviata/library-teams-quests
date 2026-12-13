@@ -51,35 +51,35 @@ class EmergencyStoreTest {
     }
 
     @Test
-    void theGeneralCooldownStartsWithTheFirstClaimAndLaterClaimsDoNotRestartIt() {
+    void everyEntryRunsOnItsOwnTimerInParallel() {
         DataNode.Compound book = settings(300, entry("a", null), entry("b", null));
         EmergencyStore store = new EmergencyStore();
         store.claimed(ALEX, book, 0, s(0));
         store.claimed(ALEX, book, 1, s(200));
-        assertArrayEquals(new long[] {s(100), s(100)}, store.remaining(ALEX, book, s(200)), "both come back when the first claim's 300 s are over");
-        assertArrayEquals(new long[] {0, 0}, store.remaining(ALEX, book, s(300)), "every entry is refreshed when the general cooldown ends");
+        assertArrayEquals(new long[] {s(100), s(300)}, store.remaining(ALEX, book, s(200)), "claiming b does not touch a, and a does not touch b");
+        assertArrayEquals(new long[] {0, s(200)}, store.remaining(ALEX, book, s(300)));
+        assertArrayEquals(new long[] {0, 0}, store.remaining(ALEX, book, s(500)));
     }
 
     @Test
-    void anEntryWithAShorterTimerComesBackBeforeTheGeneralCooldownEnds() {
+    void anEntryWithItsOwnTimerIgnoresTheGeneralCooldown() {
         DataNode.Compound book = settings(300, entry("a", 60L), entry("b", null));
         EmergencyStore store = new EmergencyStore();
         store.claimed(ALEX, book, 0, s(0));
         assertArrayEquals(new long[] {s(60), 0}, store.remaining(ALEX, book, s(0)));
         assertTrue(store.ready(ALEX, book, 0, s(60)));
         store.claimed(ALEX, book, 0, s(100));
-        assertArrayEquals(new long[] {s(60), 0}, store.remaining(ALEX, book, s(100)), "the general cooldown still ends at 300 s");
         assertArrayEquals(new long[] {s(10), 0}, store.remaining(ALEX, book, s(150)));
-        assertTrue(store.ready(ALEX, book, 0, s(300)));
+        assertTrue(store.ready(ALEX, book, 0, s(160)));
     }
 
     @Test
-    void aLongerTimerIsCutOffWhenTheGeneralCooldownEnds() {
+    void aTimerLongerThanTheGeneralCooldownIsNotCutOff() {
         DataNode.Compound book = settings(100, entry("a", 1000L));
         EmergencyStore store = new EmergencyStore();
         store.claimed(ALEX, book, 0, s(0));
-        assertArrayEquals(new long[] {s(40)}, store.remaining(ALEX, book, s(60)));
-        assertArrayEquals(new long[] {0}, store.remaining(ALEX, book, s(100)));
+        assertArrayEquals(new long[] {s(900)}, store.remaining(ALEX, book, s(100)));
+        assertArrayEquals(new long[] {0}, store.remaining(ALEX, book, s(1000)));
     }
 
     @Test
@@ -123,7 +123,7 @@ class EmergencyStoreTest {
         store.claimed(ALEX, book, 1, s(150));
         EmergencyStore back = EmergencyStore.fromData(store.toData());
         assertArrayEquals(store.remaining(ALEX, book, s(170)), back.remaining(ALEX, book, s(170)));
-        assertArrayEquals(new long[] {0, 0}, back.remaining(ALEX, book, s(400)));
+        assertArrayEquals(new long[] {0, 0}, back.remaining(ALEX, book, s(450)));
     }
 
     @Test
@@ -138,10 +138,12 @@ class EmergencyStoreTest {
     }
 
     @Test
-    void theGeneralCooldownCanBeChangedWhileItRuns() {
+    void changingTheGeneralCooldownChangesTheLengthOfEntriesWithoutATimer() {
         EmergencyStore store = new EmergencyStore();
-        store.claimed(ALEX, settings(300, entry("a", null)), 0, s(0));
-        assertArrayEquals(new long[] {s(20)}, store.remaining(ALEX, settings(60, entry("a", null)), s(40)), "a shorter cooldown counts from the first claim");
+        store.claimed(ALEX, settings(300, entry("a", null), entry("b", 500L)), 0, s(0));
+        store.claimed(ALEX, settings(300, entry("a", null), entry("b", 500L)), 1, s(0));
+        DataNode.Compound shorter = settings(60, entry("a", null), entry("b", 500L));
+        assertArrayEquals(new long[] {s(20), s(460)}, store.remaining(ALEX, shorter, s(40)));
     }
 
     @Test

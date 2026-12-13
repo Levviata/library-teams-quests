@@ -79,10 +79,9 @@ final class BookSettingsScreen extends SettingsScreen {
         unusedBool("Drop Book on Death", "drop_book_on_death", "Off: the Quest Book stays with the player on death and comes back on respawn. On: it drops like any item.");
         number("Emergency Items Cooldown", true, () -> values.get("emergency_items_cooldown"),
                 v -> values.put("emergency_items_cooldown", String.valueOf(Math.max(0L, Long.parseLong(v)))))
-                .tip("Seconds before emergency items come back, for each player.\n"
-                        + "The first item a player claims starts it; claiming more does not restart it.\n"
-                        + "When it ends every entry is ready again. 0 means no cooldown.\n"
-                        + "An entry can have a timer of its own in the Emergency Items list.");
+                .tip("Seconds before a claimed emergency item comes back, for each player.\n"
+                        + "Every entry has its own timer and they run in parallel; this is the length of the ones\n"
+                        + "that don't have a timer of their own. 0 means no cooldown.");
         SettingsScreen.Entry emergencyRow = text("Emergency Items", () -> values.get("emergency_items"), v -> values.put("emergency_items", v))
                 .tip("What players can claim with the ender chest button of the quest book.\nClick to edit the list; each entry can have its own timer.")
                 .defaults("[]");

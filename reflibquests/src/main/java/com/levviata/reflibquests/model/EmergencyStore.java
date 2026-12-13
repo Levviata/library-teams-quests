@@ -16,11 +16,10 @@ import com.levviata.reflib.api.data.DataNode;
 /**
  * The emergency item timers of every player, in game ticks of the server world.
  *
- * <p>The book has one general cooldown ({@code emergency_items_cooldown}, in seconds) and a list of entries, each of
- * which may carry its own {@code timer} in seconds. An entry without a timer uses the general cooldown, and a timer of
- * 0 (the general one or an entry's) means no cooldown. The first claim of a player starts the general cooldown; later
- * claims do not restart it. When it runs out, every entry is ready again. An entry with a shorter timer of its own is
- * ready again as soon as that timer runs out, even if the general cooldown has not.
+ * <p>Every entry runs on its own, in parallel with the others: claiming an entry starts that entry's timer and nothing
+ * else. An entry's timer is the {@code timer} (in seconds) set on it, or the book's general cooldown
+ * ({@code emergency_items_cooldown}) when it has none; the general cooldown is only that default length and does not
+ * run by itself. A timer of 0 means the entry has no cooldown.
  */
 public final class EmergencyStore {
 
@@ -36,7 +35,6 @@ public final class EmergencyStore {
     private record Claim(long at, String item) {}
 
     private static final class State {
-        long roundStart = -1;
         final Map<Integer, Claim> claimed = new LinkedHashMap<>();
     }
 
@@ -86,15 +84,8 @@ public final class EmergencyStore {
         return timerSeconds(entry, settings) * 20L;
     }
 
-    /** Drops what has run out: everything when the general cooldown is over, else the entries whose own timer is. */
+    /** Drops the claims whose timer has run out or whose entry is no longer the same item. */
     private void refresh(State s, DataNode.Compound settings, List<DataNode.Compound> list, long now) {
-        long general = generalTicks(settings);
-        if (s.roundStart >= 0 && (now < s.roundStart || general > 0 && now >= s.roundStart + general)) {
-            s.roundStart = -1;
-            s.claimed.clear();
-            dirty = true;
-            return;
-        }
         for (var it = s.claimed.entrySet().iterator(); it.hasNext(); ) {
             var e = it.next();
             if (e.getKey() < 0 || e.getKey() >= list.size() || now < e.getValue().at()
@@ -115,17 +106,11 @@ public final class EmergencyStore {
             return out;
         }
         refresh(s, settings, list, now);
-        long general = generalTicks(settings);
         for (int i = 0; i < out.length; i++) {
             Claim at = s.claimed.get(i);
-            if (at == null) {
-                continue;
+            if (at != null) {
+                out[i] = Math.max(0, at.at() + entryTicks(list.get(i), settings) - now);
             }
-            long end = at.at() + entryTicks(list.get(i), settings);
-            if (general > 0 && s.roundStart >= 0) {
-                end = Math.min(end, s.roundStart + general);
-            }
-            out[i] = Math.max(0, end - now);
         }
         return out;
     }
@@ -136,7 +121,7 @@ public final class EmergencyStore {
         return index >= 0 && index < r.length && r[index] == 0 && claimable(entries(settings).get(index));
     }
 
-    /** Records a claim of the entry: its own timer starts, and so does the general one if it was not running. */
+    /** Records a claim of the entry, which starts that entry's timer and no other. */
     public void claimed(UUID player, DataNode.Compound settings, int index, long now) {
         List<DataNode.Compound> list = entries(settings);
         if (index < 0 || index >= list.size()) {
@@ -144,9 +129,6 @@ public final class EmergencyStore {
         }
         State s = players.computeIfAbsent(player, p -> new State());
         refresh(s, settings, list, now);
-        if (generalTicks(settings) > 0 && s.roundStart < 0) {
-            s.roundStart = now;
-        }
         if (entryTicks(list.get(index), settings) > 0) {
             s.claimed.put(index, new Claim(now, itemOf(list.get(index))));
         }
@@ -173,7 +155,7 @@ public final class EmergencyStore {
         DataNode.Compound byPlayer = DataNode.Compound.empty();
         for (Map.Entry<UUID, State> e : players.entrySet()) {
             State s = e.getValue();
-            if (s.roundStart < 0 && s.claimed.isEmpty()) {
+            if (s.claimed.isEmpty()) {
                 continue;
             }
             DataNode.Compound claimed = DataNode.Compound.empty();
@@ -182,7 +164,7 @@ public final class EmergencyStore {
                         DataNode.Compound.empty().with("at", c.getValue().at()).with("item", c.getValue().item()));
             }
             byPlayer = byPlayer.with(e.getKey().toString(),
-                    DataNode.Compound.empty().with("round", s.roundStart).with("claimed", claimed));
+                    DataNode.Compound.empty().with("claimed", claimed));
         }
         return DataNode.Compound.empty().with("dataVersion", 1).with("players", byPlayer);
     }
@@ -199,7 +181,6 @@ public final class EmergencyStore {
                     continue;
                 }
                 State s = new State();
-                s.roundStart = pc.getLong("round", -1);
                 for (Map.Entry<String, DataNode> k : pc.getCompound("claimed").entries().entrySet()) {
                     if (k.getValue() instanceof DataNode.Compound cc) {
                         s.claimed.put(Integer.parseInt(k.getKey()), new Claim(cc.getLong("at", 0), cc.getString("item", "")));
