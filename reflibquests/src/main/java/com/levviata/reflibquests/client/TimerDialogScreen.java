@@ -99,7 +99,9 @@ final class TimerDialogScreen extends GuiScreen {
         Ui.shadow(b);
         Ui.popup(b);
         fontRenderer.drawStringWithShadow(title, b.x() + 8, b.y() + 7, 0xFFFFFF);
-        fontRenderer.drawStringWithShadow("d:h:m:s, all 0 means no cooldown", b.x() + 8, b.y() + 18, 0x9A9AAA);
+        Rect info = new Rect(b.x() + 8 + fontRenderer.getStringWidth(title) + 2, b.y() + 6, 10, 10);
+        Ui.infoBox(info, info.contains(mouseX, mouseY));
+        Ui.questsGui("info", info.x() + 1, info.y() + 1, 8, 8, 0xFFFFFFFF);
         for (int i = 0; i < 4; i++) {
             Rect f = fieldRect(b, i);
             fontRenderer.drawStringWithShadow(LABELS[i], f.x() + 1, f.y() - 10, 0xCCCCCC);
@@ -112,8 +114,10 @@ final class TimerDialogScreen extends GuiScreen {
         Rect no = noRect(b);
         Ui.dialogButton(ok, true, ok.contains(mouseX, mouseY));
         Ui.dialogButton(no, false, no.contains(mouseX, mouseY));
-        if (general.contains(mouseX, mouseY)) {
-            drawHoveringText("The entry follows the general cooldown", mouseX, mouseY);
+        if (info.contains(mouseX, mouseY)) {
+            drawHoveringText(java.util.List.of("Days, hours, minutes and seconds before the entry can be claimed again.",
+                    "\u00a77All fields at 0 means no cooldown.",
+                    "\u00a77Use General makes the entry follow the general cooldown."), mouseX, mouseY);
         }
     }
 

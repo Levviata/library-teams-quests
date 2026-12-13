@@ -64,7 +64,7 @@ public final class QuestNet {
                         qs.handleClaimEmergency(c.sender(), m.indices);
                     }
                 })
-                .register(SyncEmergency.class, Side.CLIENT, (m, c) -> ClientQuests.onEmergency(m.remaining))
+                .register(SyncEmergency.class, Side.CLIENT, (m, c) -> ClientQuests.onEmergency(m.remaining, m.message))
                 .register(EditAction.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -225,8 +225,8 @@ public final class QuestNet {
         channel.sendToServer(new ClaimEmergency(indices));
     }
 
-    public static void sendEmergency(EntityPlayerMP player, long[] remaining) {
-        channel.sendTo(new SyncEmergency(remaining), player);
+    public static void sendEmergency(EntityPlayerMP player, long[] remaining, String message) {
+        channel.sendTo(new SyncEmergency(remaining, message), player);
     }
 
     public static void sendPins(EntityPlayerMP player, java.util.List<String> ids) {
@@ -460,11 +460,14 @@ public final class QuestNet {
     /** Ticks until each emergency entry can be claimed again by this player, 0 when it is ready. */
     public static final class SyncEmergency implements ReflibMessage {
         long[] remaining = new long[0];
+        /** What the Emergency Items screen shows in its footer for a while, or empty for nothing. */
+        String message = "";
 
         public SyncEmergency() {}
 
-        SyncEmergency(long[] remaining) {
+        SyncEmergency(long[] remaining, String message) {
             this.remaining = remaining;
+            this.message = message;
         }
 
         @Override
@@ -473,6 +476,7 @@ public final class QuestNet {
             for (long r : remaining) {
                 buf.writeVarLong(r);
             }
+            buf.writeString(message);
         }
 
         @Override
@@ -485,6 +489,7 @@ public final class QuestNet {
             for (int i = 0; i < n; i++) {
                 remaining[i] = buf.readVarLong();
             }
+            message = buf.readString(200);
         }
     }
 

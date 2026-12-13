@@ -138,10 +138,25 @@ final class EmergencyItemsScreen extends GuiScreen {
                 tip.add("\u00a77[Enter]");
             }
         }
-        fontRenderer.drawStringWithShadow(selected.size() > 1 ? selected.size() + " selected" : "Double-click claims one",
-                win.x() + 8, win.y() + win.height() - 21, 0x9A9AAA);
+        drawFooter(win, claim);
         if (!tip.isEmpty()) {
             drawHoveringText(tip, mouseX, mouseY);
+        }
+    }
+
+    /** The footer shows the hint, and what the server said about a claim in its place until that message ends. */
+    private void drawFooter(Rect win, Rect claim) {
+        String message = ClientQuests.emergencyMessage();
+        int x = win.x() + 8;
+        if (message.isEmpty()) {
+            fontRenderer.drawStringWithShadow(selected.size() > 1 ? selected.size() + " selected" : "Double-click claims one",
+                    x, win.y() + win.height() - 21, 0x9A9AAA);
+            return;
+        }
+        List<String> lines = fontRenderer.listFormattedStringToWidth(message, Math.max(20, claim.x() - 4 - x));
+        int y = win.y() + win.height() - (lines.size() > 1 ? 26 : 21);
+        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            fontRenderer.drawStringWithShadow(lines.get(i), x, y + i * 10, 0xFFFFFF);
         }
     }
 

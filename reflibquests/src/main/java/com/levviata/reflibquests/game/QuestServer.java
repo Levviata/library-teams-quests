@@ -624,7 +624,11 @@ public final class QuestServer {
     }
 
     private void sendEmergency(EntityPlayerMP player) {
-        QuestNet.sendEmergency(player, emergency.remaining(player.getUniqueID(), book.settings, gameTime()));
+        sendEmergency(player, "");
+    }
+
+    private void sendEmergency(EntityPlayerMP player, String message) {
+        QuestNet.sendEmergency(player, emergency.remaining(player.getUniqueID(), book.settings, gameTime()), message);
     }
 
     /** Timers stay through edits of the list or the cooldowns; the store drops the ones whose entry changed. */
@@ -682,21 +686,19 @@ public final class QuestServer {
             emergency.claimed(id, settings, i, now);
             given++;
         }
-        sendEmergency(player);
-        StringBuilder msg = new StringBuilder("[Quests] ");
+        StringBuilder msg = new StringBuilder();
         if (given > 0) {
-            msg.append("Claimed ").append(given).append(given == 1 ? " emergency item." : " emergency items.");
+            msg.append("\u00a7aClaimed ").append(given).append(given == 1 ? " item." : " items.");
         } else if (noRoom == 0 && unusable == 0) {
-            msg.append("Those emergency items aren't ready yet.");
+            msg.append("\u00a7cNot ready yet.");
         }
         if (noRoom > 0) {
-            msg.append(given > 0 ? " " : "").append("Not enough room for ").append(noRoom)
-                    .append(noRoom == 1 ? " item; make room and claim it again." : " items; make room and claim them again.");
+            msg.append(msg.length() > 0 ? " " : "").append("\u00a7cNo room for ").append(noRoom).append(noRoom == 1 ? " item." : " items.");
         }
         if (unusable > 0) {
-            msg.append(given > 0 || noRoom > 0 ? " " : "").append(unusable).append(unusable == 1 ? " item can't be given." : " items can't be given.");
+            msg.append(msg.length() > 0 ? " " : "").append("\u00a7c").append(unusable).append(unusable == 1 ? " item can't be given." : " items can't be given.");
         }
-        player.sendMessage(new TextComponentString(msg.toString()));
+        sendEmergency(player, msg.toString());
     }
 
     /** Whether all of the stacks would fit in the player's inventory, checked on a copy of it. */

@@ -145,10 +145,22 @@ public final class ClientQuests {
 
     private static long[] emergencyRemaining = new long[0];
     private static long emergencyAt;
+    private static final long EMERGENCY_MESSAGE_MS = 4000;
+    private static String emergencyMessage = "";
+    private static long emergencyMessageUntil;
+
+    /** What the server last said about a claim while it is still to be shown, else an empty text. */
+    public static String emergencyMessage() {
+        return System.currentTimeMillis() < emergencyMessageUntil ? emergencyMessage : "";
+    }
 
     /** What the server says about the emergency entries; the countdown runs from the world time of this moment. */
-    public static void onEmergency(long[] remaining) {
+    public static void onEmergency(long[] remaining, String message) {
         emergencyRemaining = remaining.clone();
+        if (!message.isEmpty()) {
+            emergencyMessage = message;
+            emergencyMessageUntil = System.currentTimeMillis() + EMERGENCY_MESSAGE_MS;
+        }
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
         emergencyAt = mc.world == null ? 0 : mc.world.getTotalWorldTime();
     }
