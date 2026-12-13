@@ -78,8 +78,10 @@ final class QuestPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Quest");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title");
-        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("A short line shown under the sections of the quest window.");
+        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
+                .untranslated(Untranslated.quest(quest.id, "title"));
+        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("A short line shown under the sections of the quest window.")
+                .untranslated(Untranslated.quest(quest.id, "quest_subtitle"));
         IconPicker.decorate(choice("Icon", ChapterPropertiesScreen.ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
                 .tip("Custom icon")
                 .defaults("None"), quest.icon);

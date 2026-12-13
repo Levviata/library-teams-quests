@@ -7,9 +7,11 @@ package com.levviata.reflibquests.game;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import javax.annotation.Nullable;
@@ -36,7 +38,11 @@ final class History {
 
     record Layout(List<String> chapterOrder, List<ChapterGroup> groups) {}
 
-    record Entry(String label, long time, List<ChapterSnap> chapters, List<TableSnap> tables, @Nullable Layout layout) {}
+    /**
+     * {@code flags} is the book's untranslated-text flags as they must be once this entry is applied: an edit clears the flag of
+     * the text it changes, so undoing it has to bring the flag back, or the old language's text would be saved as a translation.
+     */
+    record Entry(String label, long time, List<ChapterSnap> chapters, List<TableSnap> tables, @Nullable Layout layout, Map<String, String> flags) {}
 
     static final class Open {
         final String op;
@@ -48,6 +54,8 @@ final class History {
         final List<TableSnap> tables = new ArrayList<>();
         @Nullable Layout layout;
         String label = "";
+        /** The untranslated flags before the edit; the server clears the edited text's flags only after the entry is committed. */
+        final Map<String, String> flags = new LinkedHashMap<>();
 
         Open(String op) {
             this.op = op;
@@ -85,6 +93,7 @@ final class History {
             return null;
         }
         Open o = new Open(op);
+        o.flags.putAll(book.untranslated);
         String id = a.getString("id", "");
         switch (op) {
             case "create_chapter", "create_table", "create_group", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
@@ -308,7 +317,7 @@ final class History {
         if (o.chapters.isEmpty() && o.tables.isEmpty() && o.layout == null) {
             return;
         }
-        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout));
+        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout, o.flags));
         while (undo.size() > MAX) {
             undo.removeFirst();
         }
@@ -391,7 +400,14 @@ final class History {
                 book.chapters().get(i).order = i;
             }
         }
-        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout));
+        Map<String, String> nowFlags = new LinkedHashMap<>(book.untranslated);
+        if (!nowFlags.equals(e.flags())) {
+            // The flags are only sent with the whole book, so a change of them needs a full sync.
+            lastNeedsFullSync = true;
+            book.untranslated.clear();
+            book.untranslated.putAll(e.flags());
+        }
+        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout, nowFlags));
         return e.label();
     }
 

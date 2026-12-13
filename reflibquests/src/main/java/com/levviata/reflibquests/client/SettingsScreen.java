@@ -56,6 +56,9 @@ abstract class SettingsScreen extends GuiScreen {
 
         Supplier<Boolean> invalid;
 
+        /** The lang key of the text this row edits; while the editing language has no translation for it the row gets the red background. */
+        String untranslatedKey;
+
         boolean valueLine;
         String min = "";
         String max = "";
@@ -139,6 +142,12 @@ abstract class SettingsScreen extends GuiScreen {
 
         Entry withSwatch() {
             this.swatch = true;
+            return this;
+        }
+
+        /** Marks the row as the editor of this lang key's text, so it is washed red while that text is untranslated. */
+        Entry untranslated(String key) {
+            this.untranslatedKey = key;
             return this;
         }
 
@@ -461,6 +470,9 @@ abstract class SettingsScreen extends GuiScreen {
                 Ui.drawHeading(fr, e.label, line.x() + 15, line.y() + 2, 0xFFFF55);
                 hit.add(new Object[] {line, (Runnable) () -> e.open = !e.open});
                 continue;
+            }
+            if (e.untranslatedKey != null) {
+                Untranslated.washIf(e.untranslatedKey, line);
             }
             if (line.contains(mouseX, mouseY)) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(line);

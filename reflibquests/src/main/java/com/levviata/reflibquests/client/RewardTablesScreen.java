@@ -412,6 +412,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (t.id.equals(editingId)) {
                 drawField(fr, new Rect(row.x() + 22, row.y() + 2, row.width() - 44, ROW - 5), edit);
             } else {
+                Untranslated.washIf(Untranslated.table(t.id), row.x() + 22, row.y() + 2, row.width() - 44, ROW - 5);
                 Ui.drawText(fr, RichText.toRainbowAware(t.title.isEmpty() ? t.id : t.title), row.x() + 24, row.y() + 6,
                         over ? 0xFFFFE08A : 0xFFFFFFFF, row.width() - 44);
             }
@@ -950,6 +951,7 @@ final class RewardTablesScreen extends GuiScreen {
             Rect cog = new Rect(win.x() + win.width() - 26, win.y() + 5, 20, 20);
             Rect plus = new Rect(cog.x() - 24, cog.y(), 20, 20);
             Rect sort = new Rect(plus.x() - 3 - 20, cog.y(), 20, 20);
+            Untranslated.washIf(Untranslated.table(table.id), win.x() + 28, win.y() + 7, sort.x() - win.x() - 32, 16);
             Ui.drawText(fr, RichText.toRainbowAware(table.title.isEmpty() ? table.id : table.title), win.x() + 30, win.y() + 11,
                     0xFFFFFFFF, sort.x() - win.x() - 34);
             Ui.vanillaButton(sort, sort.contains(mouseX, mouseY));
@@ -1570,7 +1572,7 @@ final class RewardTablesScreen extends GuiScreen {
             initialCrate.put("loot_passive", dropPassive);
             final String initialTags = tagsText;
             section("Reward Table");
-            text("Title", () -> title, v -> title = v).tip("Custom title");
+            text("Title", () -> title, v -> title = v).tip("Custom title").untranslated(Untranslated.table(table.id));
             IconPicker.decorate(choice("Icon", IconPicker.ICON_CHOICES, () -> iconChoice, v -> iconChoice = v).tip("Custom icon").defaults("None"), t.raw.getCompound("icon"));
             text("Tags", () -> tagsText, v -> tagsText = v);
             number("Empty Weight", false, () -> empty, v -> empty = trim(Math.max(0, Float.parseFloat(v))))

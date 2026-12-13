@@ -60,11 +60,13 @@ final class ChapterPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Chapter");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title");
+        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
+                .untranslated(Untranslated.chapter(chapter.id, "title"));
         IconPicker.decorate(choice("Icon", ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
                 .tip("Custom icon").defaults("None"), chapter.icon);
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v));
-        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.");
+        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.")
+                .untranslated(Untranslated.chapter(chapter.id, "chapter_subtitle"));
         flag("Disable Completion Toast", "disable_toast", "");
 
         section("Chapter → Appearance");

@@ -67,7 +67,8 @@ final class ImagePropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Image");
-        text("Title", () -> values.get("title"), v -> values.put("title", v.strip())).tip("Custom title").showValue().defaults("");
+        text("Title", () -> values.get("title"), v -> values.put("title", v.strip())).tip("Custom title").showValue().defaults("")
+                .untranslated(Untranslated.image(image.id()));
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v))
                 .formatted(v -> {
                     int n = v.isBlank() ? 0 : v.split(",").length;

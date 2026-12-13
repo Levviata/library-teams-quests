@@ -22,6 +22,7 @@ import com.levviata.reflib.gui.Widget;
 import com.levviata.reflib.gui.Widgets;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.net.QuestNet;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class TextEditScreen extends ReflibScreen {
@@ -72,6 +73,10 @@ final class TextEditScreen extends ReflibScreen {
         Widgets.Panel root = new Widgets.Panel(new Rect(x, y, w, h), Theme.chrome(0xEE15151D));
         int cy = y + 8;
         for (int i = 0; i < labels.length; i++) {
+            String key = kind == Kind.QUEST ? Untranslated.quest(id, i == 0 ? "title" : i == 1 ? "quest_subtitle" : "quest_desc") : "";
+            if (!key.isEmpty() && Untranslated.flagged(key)) {
+                root.add(new Widgets.Panel(new Rect(x + 8, cy - 1, w - 16, 31), Theme.color(Tok.UNTRANSLATED_FILL)));
+            }
             root.add(new Widgets.Label(new Rect(x + 10, cy, w - 20, 10), labels[i], 0xCCCCCC));
             Widgets.TextField f = new Widgets.TextField(new Rect(x + 10, cy + 11, w - 20, 16), labels[i], values[i], limits[i]);
             f.setFocused(i == focus);

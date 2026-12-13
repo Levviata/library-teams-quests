@@ -1790,6 +1790,10 @@ final class QuestBookWidget extends Widget {
             } else if (row.contains(mouseX, mouseY)) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), Theme.chrome(0xFF4C5055));
             }
+            // The header shows the title of the chapter it stands for, or else the group's own title.
+            if (untranslated(parentChapter != null ? Untranslated.chapter(parentChapter.id, "title") : Untranslated.group(g.id))) {
+                Untranslated.wash(row);
+            }
 
             if (!Ui.questsGui(open ? "arrow_expanded" : "arrow_collapsed", row.x() + 3, row.y() + 4, 8, 8, 0xFFDDDDDD)) {
                 fr.drawString(open ? "v" : ">", row.x() + 3, row.y() + 4, 0xBBBBBB);
@@ -1947,6 +1951,9 @@ final class QuestBookWidget extends Widget {
 
             Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF88898B);
             Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, Theme.chrome(0xFF4C4F55));
+        }
+        if (untranslated(Untranslated.chapter(c.id, "title"))) {
+            Untranslated.wash(row);
         }
 
         int tx = row.x() + 15 + indent;
@@ -3765,6 +3772,9 @@ final class QuestBookWidget extends Widget {
         final int bar = 20;
         Ui.window(r, bar);
         drawQuestIcon(q, r.x() + 5, r.y() + 3, 14, p.isCompleted(q.id));
+        if (!inlineOn("title", q) && untranslated(Untranslated.quest(q.id, "title"))) {
+            Untranslated.wash(r.x() + 22, r.y() + 1, r.width() - 22 - 32, bar - 2);
+        }
         if (inlineOn("title", q)) {
             drawInlineField(fr, r.x() + 24, r.y() + 4, r.width() - 64);
         } else {
@@ -4107,6 +4117,9 @@ final class QuestBookWidget extends Widget {
                 drawInlineField(fr, r.x() + 6, y + 3, r.width() - 12);
                 y += 18;
             } else if (!subText.isEmpty()) {
+                if (!q.subtitle.isEmpty() && untranslated(Untranslated.quest(q.id, "quest_subtitle"))) {
+                    Untranslated.wash(r.x() + 4, y + 1, r.width() - 8, 13);
+                }
                 String sub = "§o" + subText;
                 int sw = Math.min(Ui.width(fr, sub), r.width() - 12);
                 Ui.drawText(fr, sub, r.x() + r.width() / 2 - sw / 2, y + 4, 0xAAAAAA, r.width() - 12);
@@ -4130,6 +4143,9 @@ final class QuestBookWidget extends Widget {
                 pages = lay.pages();
                 descPage = Math.max(0, Math.min(pages - 1, descPage));
                 final QuestBook shownBook = book;
+                if (untranslated(Untranslated.quest(q.id, "quest_desc"))) {
+                    Untranslated.wash(r.x() + 4 + (eye ? 14 : 0), y - 2, dw + 6, lay.height() + 4);
+                }
                 DescriptionView.draw(fr, lay, r.x() + 7 + (eye ? 14 : 0), y, lastMouseX, lastMouseY, (box, click, hover) ->
                         addHit(new Rect(box[0], box[1], box[2], box[3]), click == null ? () -> { } : () -> onLink(shownBook, click),
                                 !hover.isEmpty() ? hover : click.value()));
@@ -4582,6 +4598,11 @@ final class QuestBookWidget extends Widget {
 
     private static boolean isEditing() {
         return editing && ClientQuests.canEdit();
+    }
+
+    /** Whether this lang key is text the editing language has no translation for, and the editor is in edit mode to see it. */
+    private static boolean untranslated(String key) {
+        return isEditing() && Untranslated.flagged(key);
     }
 
     private static boolean shown(QuestBook book, TeamProgress p, Quest q) {
@@ -5602,9 +5623,11 @@ final class QuestBookWidget extends Widget {
         int w = r.width() - 16;
         int top = r.y() + 8 - propsScroll;
         int y = top;
+        Untranslated.washIf(Untranslated.quest(q.id, "title"), x - 2, y - 1, w + 4, 11);
         Ui.drawText(fr, QuestText.title(q), x, y, 0xFFD060, w);
         y += 12;
         if (!q.subtitle.isEmpty()) {
+            Untranslated.washIf(Untranslated.quest(q.id, "quest_subtitle"), x - 2, y - 1, w + 4, 11);
             Ui.drawText(fr, RichText.toRainbowAware(q.subtitle), x, y, 0xAAAAAA, w);
             y += 12;
         }
@@ -5643,7 +5666,9 @@ final class QuestBookWidget extends Widget {
         fr.drawStringWithShadow("Tasks", x, y, 0xFFFFFF);
         y += 11;
         for (Task t : q.tasks) {
-            for (String wrapped : fr.listFormattedStringToWidth(QuestText.task(t), w - 8)) {
+            List<String> taskLines = fr.listFormattedStringToWidth(QuestText.task(t), w - 8);
+            Untranslated.washIf(Untranslated.task(t.id()), x + 2, y - 1, w - 4, taskLines.size() * 10);
+            for (String wrapped : taskLines) {
                 fr.drawString(wrapped, x + 4, y, 0xDDDDDD);
                 y += 10;
             }

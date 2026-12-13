@@ -72,4 +72,11 @@ class OneColorTest {
         Map<String, String> other = OneColor.derive(0xFF702020);
         assertNotEquals(Tok.INFO_FILL.fallback.toUpperCase(), other.get(Tok.INFO_FILL.key).toUpperCase());
     }
+
+    @Test
+    void theUntranslatedWarningStaysRedOnEveryBase() {
+        for (int base : new int[] {OneColor.DEFAULT_BASE, 0xFF702020, 0xFF2040A0, 0xFFE0E0E0}) {
+            assertEquals(Tok.UNTRANSLATED_FILL.fallback.toUpperCase(), OneColor.derive(base).get(Tok.UNTRANSLATED_FILL.key).toUpperCase());
+        }
+    }
 }

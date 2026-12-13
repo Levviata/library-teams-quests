@@ -194,4 +194,26 @@ class HistoryTest {
         assertFalse(history.undoCount() > 0, "an edit that touched nothing makes no entry");
         assertNull(History.begin(book, "save_now", DataNode.Compound.empty()));
     }
+
+    @Test
+    void undoingAnEditBringsBackTheUntranslatedFlagAndRedoClearsItAgain() {
+        String key = "chapter." + one.id + ".title";
+        String shown = one.title;
+        book.untranslated.put(key, shown);
+        // The server clears the flag of the edited text right after the entry is committed.
+        History.Open open = History.begin(book, "rename_chapter", args("id", one.id));
+        one.title = "Translated";
+        history.commit(book, open);
+        book.untranslated.remove(key);
+
+        undo();
+        assertEquals(shown, book.chapter(one.id).title);
+        assertEquals(shown, book.untranslated.get(key));
+        assertTrue(history.lastNeedsFullSync);
+
+        redo();
+        assertEquals("Translated", book.chapter(one.id).title);
+        assertTrue(book.untranslated.isEmpty());
+        assertTrue(history.lastNeedsFullSync);
+    }
 }
