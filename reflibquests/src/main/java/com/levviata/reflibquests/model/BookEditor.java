@@ -1137,6 +1137,13 @@ public final class BookEditor {
                 DataNode.Compound raw = img.raw();
                 for (java.util.Map.Entry<String, DataNode> e : props.entries().entrySet()) {
                     String key = e.getKey();
+                    if (key.equals(TextBox.KEY)) {
+                        if (!TextBox.is(raw) || !(e.getValue() instanceof DataNode.Compound box) || TextBox.read(box).isBlank()) {
+                            return Result.INVALID;
+                        }
+                        raw = raw.with(key, TextBox.read(box).write());
+                        continue;
+                    }
                     String v = e.getValue() instanceof DataNode.Str s ? s.value().strip()
                             : e.getValue() instanceof DataNode.Dbl d ? String.valueOf(d.value())
                             : e.getValue() instanceof DataNode.Int n ? String.valueOf(n.value()) : null;
@@ -1334,6 +1341,22 @@ public final class BookEditor {
         DataNode.Compound raw = DataNode.Compound.empty().with("x", snap(x)).with("y", snap(y))
                 .with("width", width).with("height", height).with("rotation", 0.0).with("image", name).with("id", id)
                 .with("z", 0.0);
+        c.images.add(new Definitions.ChapterImage(id, raw));
+        return id;
+    }
+
+    /** Adds a text object, which is kept with the chapter's pictures. It lands exactly where given. */
+    public String createText(String chapterId, double x, double y, double width, double height, DataNode.Compound textBox) {
+        Chapter c = book.chapter(chapterId);
+        TextBox box = TextBox.read(textBox);
+        if (c == null || box.isBlank() || !coordOk(x) || !coordOk(y) || c.images.size() >= MAX_IMAGES
+                || !(width >= 0.0625 && width <= 200) || !(height >= 0.0625 && height <= 200)) {
+            return null;
+        }
+        String id = newId();
+        DataNode.Compound raw = DataNode.Compound.empty().with("x", place(x, true)).with("y", place(y, true))
+                .with("width", width).with("height", height).with("rotation", 0.0).with(TextBox.KEY, box.write())
+                .with("id", id).with("z", 0.0);
         c.images.add(new Definitions.ChapterImage(id, raw));
         return id;
     }

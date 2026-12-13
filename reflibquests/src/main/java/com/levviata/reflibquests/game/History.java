@@ -216,7 +216,7 @@ final class History {
                     }
                 }
             }
-            case "create_link", "create_image" -> o.chapterIds.add(a.getString("chapter", ""));
+            case "create_link", "create_image", "create_text" -> o.chapterIds.add(a.getString("chapter", ""));
             case "move_link", "delete_link" -> addLinkChapter(book, id, o);
             case "move_image", "delete_image", "set_image_props" -> {
                 for (Chapter c : book.chapters()) {
@@ -473,6 +473,8 @@ final class History {
                 return "Changed a picture";
             case "create_image":
                 return "Added a picture";
+            case "create_text":
+                return "Added a text";
             case "move_link":
                 return "Moved a link";
             case "create_link":

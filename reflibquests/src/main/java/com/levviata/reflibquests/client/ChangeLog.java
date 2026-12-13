@@ -407,6 +407,8 @@ final class ChangeLog {
                 return new Desc("Modify", "Image", "");
             case "create_image":
                 return new Desc("Create", "Image", "");
+            case "create_text":
+                return new Desc("Create", "Text", "");
             case "create_link":
                 return new Desc("Create", "Quest Link", "");
             case "move_link":

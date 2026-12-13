@@ -32,6 +32,7 @@ import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.ImageDepth;
 import com.levviata.reflibquests.model.QuestBook;
+import com.levviata.reflibquests.model.TextBox;
 
 public final class UpstreamExporter {
 
@@ -114,7 +115,7 @@ public final class UpstreamExporter {
     }
 
     private static DataNode.Compound chapterData(Chapter c, String filename, int orderIndex) {
-        DataNode.Compound o = c.raw.without("title").without("quests").without("quest_links").without("images");
+        DataNode.Compound o = c.raw.without("title").without("quests").without("quest_links").without("images").without("text_boxes");
         o = o.with("id", c.id).with("group", c.groupId).with("order_index", orderIndex).with("filename", filename);
         o = setOrRemove(o, "icon", c.icon.entries().isEmpty() ? null : c.icon);
         o = flag(o, "always_invisible", c.alwaysInvisible);
@@ -143,10 +144,16 @@ public final class UpstreamExporter {
             links.add(l.raw().with("id", l.id()).with("linked_quest", l.linkedQuest()).with("x", l.x()).with("y", l.y()));
         }
         List<DataNode> images = new ArrayList<>();
+        // FTB Quests has no text objects. These files are also where this mod loads the book from, so they are written
+        // under a key of their own, which FTB Quests does not read. Their words also go to the lang files, which win over
+        // the copy here; the copy is what a language with no translation at all shows.
+        List<DataNode> texts = new ArrayList<>();
         for (var i : c.images) {
-            images.add(ImageDepth.forExport(i.raw().without("title").with("id", i.id())));
+            DataNode.Compound raw = ImageDepth.forExport(i.raw().without("title").with("id", i.id()));
+            (TextBox.is(raw) ? texts : images).add(raw);
         }
-        return o.with("quests", new DataNode.Lst(quests)).with("quest_links", new DataNode.Lst(links)).with("images", new DataNode.Lst(images));
+        o = o.with("quests", new DataNode.Lst(quests)).with("quest_links", new DataNode.Lst(links)).with("images", new DataNode.Lst(images));
+        return texts.isEmpty() ? o : o.with("text_boxes", new DataNode.Lst(texts));
     }
 
     private static DataNode.Compound questData(Quest q) {
@@ -302,6 +309,7 @@ public final class UpstreamExporter {
             list(main, "chapter." + c.id + ".chapter_subtitle", c.subtitle);
             for (var i : c.images) {
                 text(main, "image." + i.id() + ".title", i.raw().getString("title", ""));
+                text(main, "image." + i.id() + ".text", i.raw().getCompound(TextBox.KEY).getString("text", ""));
             }
             for (Quest q : c.quests) {
                 text(main, "quest." + q.id + ".title", q.title);

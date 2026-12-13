@@ -52,6 +52,7 @@ import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.QuestRules;
 import com.levviata.reflibquests.model.QuestSearch;
 import com.levviata.reflibquests.model.TeamProgress;
+import com.levviata.reflibquests.model.TextBox;
 import com.levviata.reflibquests.model.WeightGroups;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.theme.Tok;
@@ -2747,16 +2748,17 @@ final class QuestBookWidget extends Widget {
     private double[] imageGeo(Definitions.ChapterImage img, ViewTransform v) {
         DataNode.Compound raw = img.raw();
         String tex = raw.getString("image", "");
-        if (tex.isEmpty() || raw.getBool("dev", false) && !isEditing()) {
+        boolean words = TextBox.is(raw);
+        if (tex.isEmpty() && !words || raw.getBool("dev", false) && !isEditing()) {
             return null;
         }
         net.minecraft.util.ResourceLocation loc;
         try {
-            loc = new net.minecraft.util.ResourceLocation(tex);
+            loc = new net.minecraft.util.ResourceLocation(words ? "missingno" : tex);
         } catch (RuntimeException ex) {
             return null;
         }
-        if (!DescriptionView.textureExists(mc(), loc) && paintingArt(tex) == null) {
+        if (!words && !DescriptionView.textureExists(mc(), loc) && paintingArt(tex) == null) {
             return null;
         }
         return new double[] {v.screenX(raw.getDouble("x", 0) * GRID), v.screenY(raw.getDouble("y", 0) * GRID),
@@ -2808,7 +2810,11 @@ final class QuestBookWidget extends Widget {
 
     private void imageMenu(Definitions.ChapterImage target) {
         List<MenuItem> items = new ArrayList<>();
-        items.add(new MenuItem(target.raw().getString("image", "?"), "", "", false, null));
+        boolean words = TextBox.is(target.raw());
+        items.add(new MenuItem(words ? textLabel(target) : target.raw().getString("image", "?"), "", "", false, null));
+        if (words) {
+            items.add(new MenuItem("Edit Text", "", "lib:art", false, () -> editText(target)));
+        }
         items.add(new MenuItem("Edit", "", "settings", true, () -> mc().displayGuiScreen(new ImagePropertiesScreen(mc().currentScreen, target))));
         items.add(new MenuItem("Move", "", "lib:up", false, () -> startImageMove(target)));
         items.add(new MenuItem("Resize", "", "lib:resize", false, () -> startImageMode("resize", target)));
@@ -2824,6 +2830,78 @@ final class QuestBookWidget extends Widget {
         menu = items;
         menuX = lastMouseX;
         menuY = lastMouseY;
+    }
+
+    /** The start of a text object's words, to name it by. */
+    private static String textLabel(Definitions.ChapterImage target) {
+        String words = TextBox.read(target.raw().getCompound(TextBox.KEY)).text().replace('\n', ' ').strip();
+        return words.length() > 24 ? words.substring(0, 24) + "..." : words;
+    }
+
+    private static final double TEXT_WIDTH = 7;
+    private static final double TEXT_HEIGHT = 2;
+    private String lastTextClick = "";
+    private long lastTextClickAt;
+
+    private void editText(Definitions.ChapterImage image) {
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : currentChapter(book);
+        if (chapter == null) {
+            return;
+        }
+        DataNode.Compound raw = image.raw();
+        DataNode.Compound before = TextBox.read(raw.getCompound(TextBox.KEY)).write();
+        double x = raw.getDouble("x", 0);
+        double y = raw.getDouble("y", 0);
+        double width = raw.getDouble("width", TEXT_WIDTH);
+        double height = raw.getDouble("height", TEXT_HEIGHT);
+        String id = image.id();
+        mc().displayGuiScreen(new TextBoxScreen(mc().currentScreen, id, viewFor(chapter, mapRect()), GRID, GRID * IMAGE_SCALE,
+                TextBox.read(raw.getCompound(TextBox.KEY)), x, y, width, height, raw.getDouble("rotation", 0),
+                com.levviata.reflibquests.model.BookEditor.isLocked(image), done -> {
+                    // A text object with no words left is removed, as an empty box is in a paint program.
+                    if (done.box().isBlank()) {
+                        send("delete_image", args("id", id));
+                        return;
+                    }
+                    DataNode.Compound props = DataNode.Compound.empty();
+                    DataNode.Compound after = done.box().write();
+                    if (!after.equals(before)) {
+                        props = props.with(TextBox.KEY, after);
+                    }
+                    props = changed(props, "x", x, done.x());
+                    props = changed(props, "y", y, done.y());
+                    props = changed(props, "width", width, done.width());
+                    props = changed(props, "height", height, done.height());
+                    if (!props.entries().isEmpty()) {
+                        send("set_image_props", DataNode.Compound.empty().with("id", id).with("props", props));
+                    }
+                }));
+    }
+
+    private static DataNode.Compound changed(DataNode.Compound props, String key, double before, double after) {
+        return Math.abs(after - before) < 1e-4 ? props : props.with(key, String.valueOf(Math.round(after * 10000) / 10000.0));
+    }
+
+    /** A box of the default size appears with its top left corner where the menu was opened, ready to type in. */
+    private void createTextAt(int mouseX, int mouseY) {
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : currentChapter(book);
+        if (chapter == null) {
+            return;
+        }
+        ViewTransform v = viewFor(chapter, mapRect());
+        double unit = GRID * IMAGE_SCALE;
+        double x = (v.worldX(mouseX) + TEXT_WIDTH * unit / 2) / GRID;
+        double y = (v.worldY(mouseY) + TEXT_HEIGHT * unit / 2) / GRID;
+        String chapterId = chapter.id;
+        mc().displayGuiScreen(new TextBoxScreen(mc().currentScreen, "", v, GRID, unit, TextBox.read(DataNode.Compound.empty()),
+                x, y, TEXT_WIDTH, TEXT_HEIGHT, 0, false, done -> {
+                    if (!done.box().isBlank()) {
+                        send("create_text", DataNode.Compound.empty().with("chapter", chapterId).with("x", done.x()).with("y", done.y())
+                                .with("width", done.width()).with("height", done.height()).with(TextBox.KEY, done.box().write()));
+                    }
+                }));
     }
 
     private String imgMode = "";
@@ -3062,7 +3140,11 @@ final class QuestBookWidget extends Widget {
         Minecraft mc = mc();
         DataNode.Compound raw = img.raw();
         String tex = raw.getString("image", "");
-        if (tex.isEmpty() || raw.getBool("dev", false) && !isEditing()) {
+        boolean words = TextBox.is(raw);
+        if (tex.isEmpty() && !words || raw.getBool("dev", false) && !isEditing()) {
+            return null;
+        }
+        if (words && img.id().equals(TextBoxScreen.editingId)) {
             return null;
         }
         net.minecraft.util.ResourceLocation loc;
@@ -3078,10 +3160,24 @@ final class QuestBookWidget extends Widget {
         double reach = Math.max(w, h) * 0.75;
         net.minecraft.entity.item.EntityPainting.EnumArt art = paintingArt(tex);
         if (cx + reach < map.x() || cx - reach > map.x() + map.width() || cy + reach < map.y() || cy - reach > map.y() + map.height()
-                || !DescriptionView.textureExists(mc, loc) && art == null) {
+                || !words && !DescriptionView.textureExists(mc, loc) && art == null) {
             return null;
         }
         double[] where = {cx, cy, w, h, raw.getDouble("rotation", 0)};
+        if (words) {
+            double zoom = v.zoom();
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(cx, cy, 0);
+            GlStateManager.rotate((float) raw.getDouble("rotation", 0), 0, 0, 1);
+            GlStateManager.translate(-w / 2, -h / 2, 0);
+            GlStateManager.scale(zoom, zoom, 1);
+            if (untranslated("image." + img.id() + ".text")) {
+                Untranslated.wash(0, 0, (int) Math.round(w / zoom), (int) Math.round(h / zoom));
+            }
+            TextBoxRenderer.draw(TextBox.read(raw.getCompound(TextBox.KEY)), w / zoom, h / zoom, alphaScale);
+            GlStateManager.popMatrix();
+            return where;
+        }
         int alpha = Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(255, raw.getInt("alpha", 255))) * alphaScale)));
         if (art != null && !DescriptionView.textureExists(mc, loc)) {
             GlStateManager.pushMatrix();
@@ -6031,9 +6127,10 @@ final class QuestBookWidget extends Widget {
 
                     MenuItem[] types = taskTypeMenu(task -> createQuestAt(cx, cy, task));
                     MenuItem[] pastes = here == null ? new MenuItem[0] : pasteEntries(ClientQuests.book(), here, cx, cy);
-                    MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1 + pastes.length);
+                    MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 2 + pastes.length);
                     all[types.length] = new MenuItem("Image", "", "lib:art", false, () -> pickImageAt(cx, cy));
-                    System.arraycopy(pastes, 0, all, types.length + 1, pastes.length);
+                    all[types.length + 1] = new MenuItem("Text", "", "lib:info", false, () -> createTextAt(cx, cy));
+                    System.arraycopy(pastes, 0, all, types.length + 2, pastes.length);
                     openMenu(mouseX, mouseY, all);
                 } else if (linkIds.containsKey(hit)) {
                     linkMenu(hit);
@@ -6301,6 +6398,16 @@ final class QuestBookWidget extends Widget {
                 Definitions.ChapterImage clicked = here == null ? null : imageAt(here, viewFor(here, mapRect()), mouseX, mouseY, true);
                 if (clicked != null) {
                     playClick();
+                    if (TextBox.is(clicked.raw()) && !GuiScreen.isCtrlKeyDown()) {
+                        long now = System.currentTimeMillis();
+                        boolean twice = clicked.id().equals(lastTextClick) && now - lastTextClickAt < 400;
+                        lastTextClick = twice ? "" : clicked.id();
+                        lastTextClickAt = now;
+                        if (twice) {
+                            editText(clicked);
+                            return true;
+                        }
+                    }
                     if (GuiScreen.isCtrlKeyDown()) {
                         if (!IMAGE_SELECTION.remove(clicked.id())) {
                             IMAGE_SELECTION.add(clicked.id());
@@ -6426,11 +6533,15 @@ final class QuestBookWidget extends Widget {
                             out.add(RichText.toRainbowAware(line));
                         }
                     }
+                    boolean words = TextBox.is(img.raw());
+                    if (out.isEmpty() && words) {
+                        return null;
+                    }
                     if (out.isEmpty()) {
                         String file = location.substring(location.lastIndexOf('/') + 1);
                         out.add(RichText.toRainbowAware(file.contains(".") ? file.substring(0, file.lastIndexOf('.')) : file));
                     }
-                    if (isEditing()) {
+                    if (isEditing() && !words) {
                         out.add("§7" + location);
                     }
                     return out;

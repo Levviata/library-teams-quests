@@ -96,9 +96,13 @@ final class ImagePropertiesScreen extends SettingsScreen {
                 }).defaults("");
         dependency.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new QuestPickerScreen(this, id -> null, done));
         number("Height", false, () -> values.get("height"), v -> values.put("height", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
-        image("Image", () -> values.get("image"), v -> values.put("image", v)).defaults("");
-        number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
-        text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
+        // A text object has no picture of its own; its colours are chosen while writing it.
+        boolean words = com.levviata.reflibquests.model.TextBox.is(r);
+        if (!words) {
+            image("Image", () -> values.get("image"), v -> values.put("image", v)).defaults("");
+            number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
+            text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
+        }
         bool("Lock Position", () -> Boolean.parseBoolean(values.get("position_locked")), v -> values.put("position_locked", String.valueOf(v)))
                 .tip("Can't drag the image\nSaves you from moving it by accident when stuff overlaps").defaults("false");
         bool("Only Show in Editing Mode", () -> Boolean.parseBoolean(values.get("dev")), v -> values.put("dev", String.valueOf(v))).defaults("false");
@@ -110,21 +114,23 @@ final class ImagePropertiesScreen extends SettingsScreen {
         number("Z Position", false, () -> values.get("z"), v -> values.put("z", plain(Math.max(-1000.0, Math.min(1000.0, Double.parseDouble(v))))))
                 .tip("Shared with quests. Higher values draw on top; quests win ties.").defaults("0");
 
-        section("Image → Image Text Properties");
-        bool("Put Title on Image", () -> Boolean.parseBoolean(values.get("text_on_image")), v -> values.put("text_on_image", String.valueOf(v)))
-                .tip("On: title goes over the image\nOff: title is only a tooltip").defaults("false");
-        choice("Text Horizontal Alignment", ALIGN, () -> cap(values.get("text_h_align")), v -> values.put("text_h_align", v.toLowerCase(java.util.Locale.ROOT)))
-                .defaults("Middle").listing().enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
-        number("Text Inset", true, () -> values.get("text_inset"), v -> values.put("text_inset", String.valueOf(Math.max(0, Math.min(50, Integer.parseInt(v))))))
-                .tip("Side margins as % of width, top and bottom as % of height").defaults("0").range("0", "50")
-                .enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
-        choice("Text Vertical Alignment", ALIGN, () -> cap(values.get("text_v_align")), v -> values.put("text_v_align", v.toLowerCase(java.util.Locale.ROOT)))
-                .defaults("Middle").listing().enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
+        if (!words) {
+            section("Image → Image Text Properties");
+            bool("Put Title on Image", () -> Boolean.parseBoolean(values.get("text_on_image")), v -> values.put("text_on_image", String.valueOf(v)))
+                    .tip("On: title goes over the image\nOff: title is only a tooltip").defaults("false");
+            choice("Text Horizontal Alignment", ALIGN, () -> cap(values.get("text_h_align")), v -> values.put("text_h_align", v.toLowerCase(java.util.Locale.ROOT)))
+                    .defaults("Middle").listing().enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
+            number("Text Inset", true, () -> values.get("text_inset"), v -> values.put("text_inset", String.valueOf(Math.max(0, Math.min(50, Integer.parseInt(v))))))
+                    .tip("Side margins as % of width, top and bottom as % of height").defaults("0").range("0", "50")
+                    .enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
+            choice("Text Vertical Alignment", ALIGN, () -> cap(values.get("text_v_align")), v -> values.put("text_v_align", v.toLowerCase(java.util.Locale.ROOT)))
+                    .defaults("Middle").listing().enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
+        }
     }
 
     private static String titleOf(ChapterImage img) {
         String t = img.raw().getString("title", "");
-        return (t.isEmpty() ? "" : t + "§r ") + "§b[Image]";
+        return (t.isEmpty() ? "" : t + "§r ") + (com.levviata.reflibquests.model.TextBox.is(img.raw()) ? "§b[Text]" : "§b[Image]");
     }
 
     private static String cap(String v) {

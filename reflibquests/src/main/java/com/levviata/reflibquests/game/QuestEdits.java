@@ -123,6 +123,10 @@ final class QuestEdits {
                 return ed.createImage(a.getString("chapter", ""), a.getString("image", ""), a.getDouble("x", Double.NaN),
                         a.getDouble("y", Double.NaN), a.getDouble("width", 1), a.getDouble("height", 1)) != null
                         ? null : "Can't put that picture there.";
+            case "create_text":
+                return ed.createText(a.getString("chapter", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN),
+                        a.getDouble("width", 1), a.getDouble("height", 1), a.getCompound(com.levviata.reflibquests.model.TextBox.KEY)) != null
+                        ? null : "Can't put that text there.";
             case "delete_image":
                 return fail(ed.deleteImage(a.getString("id", "")));
             case "set_image_props":

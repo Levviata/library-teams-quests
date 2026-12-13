@@ -60,7 +60,8 @@ public final class LangKeys {
                 for (Chapter c : book.chapters()) {
                     for (ChapterImage i : c.images) {
                         if (i.id().equals(id)) {
-                            return field.equals("title") ? i.raw().getString("title", "") : null;
+                            return field.equals("title") ? i.raw().getString("title", "")
+                                    : field.equals("text") ? i.raw().getCompound(TextBox.KEY).getString("text", "") : null;
                         }
                     }
                 }
@@ -109,7 +110,16 @@ public final class LangKeys {
             case "set_title" -> List.of("quest." + id + ".title");
             case "set_subtitle" -> List.of("quest." + id + ".quest_subtitle");
             case "add_lines" -> List.of("quest." + id + ".quest_desc");
-            case "set_image_props" -> a.getCompound("props").has("title") ? List.of("image." + id + ".title") : List.of();
+            case "set_image_props" -> {
+                List<String> keys = new java.util.ArrayList<>();
+                if (a.getCompound("props").has("title")) {
+                    keys.add("image." + id + ".title");
+                }
+                if (a.getCompound("props").has(TextBox.KEY)) {
+                    keys.add("image." + id + ".text");
+                }
+                yield keys;
+            }
             case "set_task_prop" -> a.getString("key", "").equals("title") ? List.of("task." + id + ".title") : List.of();
             case "rename_table" -> List.of("reward_table." + id + ".title");
             default -> List.of();

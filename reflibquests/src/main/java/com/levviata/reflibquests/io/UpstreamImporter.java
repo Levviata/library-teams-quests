@@ -166,7 +166,7 @@ public final class UpstreamImporter {
             chapter.minWindowWidth = c.getInt("default_min_width", 0);
             chapter.preset = c.getString("preset", "");
             chapter.defaultRepeatable = c.getBool("default_repeatable_quest", false);
-            chapter.raw = c.without("quests").without("quest_links").without("images");
+            chapter.raw = c.without("quests").without("quest_links").without("images").without("text_boxes");
             for (DataNode qn : c.getList("quests")) {
                 if (qn instanceof DataNode.Compound qc) {
                     Quest q = readQuest(qc, file);
@@ -186,9 +186,12 @@ public final class UpstreamImporter {
                     chapter.links.add(new QuestLink(lid, target, lc.getDouble("x", 0), lc.getDouble("y", 0), lc));
                 }
             }
-            for (DataNode in : c.getList("images")) {
-                if (in instanceof DataNode.Compound ic) {
-                    chapter.images.add(new ChapterImage(Ids.normalize(ic.getString("id", "")), ic));
+            // Text objects are pictures to this mod; they are filed apart from them because FTB Quests has none.
+            for (String key : List.of("images", "text_boxes")) {
+                for (DataNode in : c.getList(key)) {
+                    if (in instanceof DataNode.Compound ic) {
+                        chapter.images.add(new ChapterImage(Ids.normalize(ic.getString("id", "")), ic));
+                    }
                 }
             }
             book.chapters().add(chapter);

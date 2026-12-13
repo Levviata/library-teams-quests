@@ -73,7 +73,17 @@ public final class LangApply {
                 String own = img.raw().getString("title", "");
                 String title = text("image." + img.id() + ".title", own);
                 if (!title.isEmpty() && !title.equals(own)) {
-                    c.images.set(ii, new ChapterImage(img.id(), img.raw().with("title", title)));
+                    img = new ChapterImage(img.id(), img.raw().with("title", title));
+                    c.images.set(ii, img);
+                }
+                if (com.levviata.reflibquests.model.TextBox.is(img.raw())) {
+                    DataNode.Compound box = img.raw().getCompound(com.levviata.reflibquests.model.TextBox.KEY);
+                    String words = box.getString("text", "");
+                    String shown = text("image." + img.id() + ".text", words);
+                    if (!shown.isEmpty() && !shown.equals(words)) {
+                        c.images.set(ii, new ChapterImage(img.id(),
+                                img.raw().with(com.levviata.reflibquests.model.TextBox.KEY, box.with("text", shown))));
+                    }
                 }
             }
             for (Quest q : c.quests) {

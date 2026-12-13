@@ -69,6 +69,22 @@ class ExporterTest {
         return root;
     }
 
+    @Test
+    void textObjectsAreFiledApartFromPicturesAndLoadBack() throws IOException {
+        QuestBook book = UpstreamImporter.load(samplePack("text")).book();
+        DataNode.Compound box = DataNode.Compound.empty().with("text", "hello {{b=1}}there");
+        String id = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random(1))
+                .createText("0000000000000001", 1, 2, 7, 2, box);
+        Path out = dir.resolve("text_out");
+        UpstreamExporter.export(book, out);
+        String chapter = Files.readString(out.resolve("chapters/first.json5"));
+        assertTrue(chapter.contains("text_boxes"));
+        assertTrue(Files.readString(out.resolve("lang/en_us/image.json5")).contains("hello"));
+        QuestBook again = UpstreamImporter.load(out).book();
+        var image = again.chapter("0000000000000001").images.stream().filter(i -> i.id().equals(id)).findFirst().orElseThrow();
+        assertEquals("hello {{b=1}}there", image.raw().getCompound("text_box").getString("text", ""));
+    }
+
     private static DataNode.Compound wire(QuestBook b) {
         return BookCodec.write(b, DataNode.Compound.empty());
     }
