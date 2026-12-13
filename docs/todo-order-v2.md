@@ -9,5 +9,4 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-2. loot crate behaviour (research public data again) *(was missing features)*
 1. Text creation *(was New features)*
