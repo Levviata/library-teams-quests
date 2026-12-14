@@ -196,6 +196,9 @@ public final class BookCodec {
         if (!q.depControlPts.isEmpty()) {
             o = o.with("dcp", com.levviata.reflibquests.model.ControlPoints.write(q.depControlPts));
         }
+        if (!q.depPaths.isEmpty()) {
+            o = o.with("dpath", com.levviata.reflibquests.model.DepPath.writeAll(q.depPaths));
+        }
         if (q.dependencyMode != DependencyMode.ALL_COMPLETED) {
             o = o.with("depMode", q.dependencyMode.name());
         }
@@ -377,6 +380,7 @@ public final class BookCodec {
         }
         q.dependencies.addAll(strings(c.getList("deps")));
         q.depControlPts = com.levviata.reflibquests.model.ControlPoints.read(c.getCompound("dcp"));
+        q.depPaths = com.levviata.reflibquests.model.DepPath.readAll(c.getCompound("dpath"));
         q.dependencyMode = DependencyMode.parse(c.getString("depMode", "ALL_COMPLETED"));
         q.minRequiredDependencies = c.getInt("minDeps", 0);
         q.maxCompletableDependents = c.getInt("maxDependents", 0);

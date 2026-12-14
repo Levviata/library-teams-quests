@@ -709,20 +709,29 @@ public final class BookEditor {
         return q;
     }
 
+    /**
+     * Sets the shape of the lines from a quest to its dependencies: {@code points} holds, by dependency id, the path of every
+     * line that is not straight (a line left out is straight). Each entry is either a path as {@link DepPath#toNode()} writes it
+     * or the four numbers of the older editor's curve, which is read as one B\u00e9zier curve. Every curve the quest had is
+     * replaced, those of the older editor included.
+     */
     public Result setBezier(String questId, DataNode.Compound points) {
         Quest q = book.quest(questId);
         if (q == null) {
             return Result.NOT_FOUND;
         }
-        java.util.Map<String, List<Double>> next = new java.util.LinkedHashMap<>();
+        java.util.Map<String, DepPath> next = new java.util.LinkedHashMap<>();
         for (java.util.Map.Entry<String, DataNode> e : points.entries().entrySet()) {
-            List<Double> pts = ControlPoints.parse(e.getValue());
-            if (pts == null || !q.dependencies.contains(e.getKey())) {
+            DepPath path = DepPath.fromNode(e.getValue());
+            if (path == null || !q.dependencies.contains(e.getKey())) {
                 return Result.INVALID;
             }
-            next.put(e.getKey(), pts);
+            if (!path.isStraight()) {
+                next.put(e.getKey(), path);
+            }
         }
-        q.depControlPts = next;
+        q.depPaths = next;
+        q.depControlPts = new java.util.LinkedHashMap<>();
         return Result.OK;
     }
 
@@ -1050,6 +1059,7 @@ public final class BookEditor {
             for (Quest q : c.quests) {
                 q.dependencies.removeIf(questIds::contains);
                 q.depControlPts.keySet().removeIf(questIds::contains);
+                q.depPaths.keySet().removeIf(questIds::contains);
             }
             c.links.removeIf(l -> questIds.contains(l.linkedQuest()));
         }

@@ -221,6 +221,9 @@ public final class Definitions {
         public final List<String> dependencies = new ArrayList<>();
 
         public java.util.Map<String, List<Double>> depControlPts = new java.util.LinkedHashMap<>();
+
+        /** The shape of the line to each dependency that has a path made with the line editor, by dependency id. */
+        public java.util.Map<String, DepPath> depPaths = new java.util.LinkedHashMap<>();
         public DependencyMode dependencyMode = DependencyMode.ALL_COMPLETED;
 
         public int minRequiredDependencies;

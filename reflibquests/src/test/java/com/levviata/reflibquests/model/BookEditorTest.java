@@ -463,17 +463,39 @@ class BookEditorTest {
         Quest dep = ed.createQuest(chapter.id, -6.5, -1.5);
         Quest q = ed.createQuest(chapter.id, -3, -1.5);
         q.dependencies.add(dep.id);
+        // The four numbers of the older editor are still accepted and are read as one Bezier curve.
         DataNode.Compound pts = DataNode.Compound.empty().with(dep.id, new DataNode.Lst(java.util.List.of(
                 new DataNode.Dbl(-15.982142857142861), new DataNode.Dbl(-6.071428571428566),
                 new DataNode.Dbl(10.017857142857139), new DataNode.Dbl(2.750000000000007))));
         assertEquals(OK, ed.setBezier(q.id, pts));
-        assertEquals(java.util.List.of(-15.982142857142861, -6.071428571428566, 10.017857142857139, 2.750000000000007), q.depControlPts.get(dep.id));
-        assertEquals(q.depControlPts, DeepCopy.quest(q, "COPY").depControlPts, "the history copies the curve");
-        assertEquals(q.depControlPts, ControlPoints.read(ControlPoints.write(q.depControlPts)), "the file format round-trips");
+        assertEquals(DepPath.fromLegacy(java.util.List.of(-15.982142857142861, -6.071428571428566, 10.017857142857139, 2.750000000000007)),
+                q.depPaths.get(dep.id));
+        assertEquals(true, q.depControlPts.isEmpty(), "the path editor owns every curve of the quest");
+        assertEquals(q.depPaths, DeepCopy.quest(q, "COPY").depPaths, "the history copies the curve");
         DataNode.Compound notADependency = DataNode.Compound.empty().with("nope", pts.get(dep.id));
         assertEquals(INVALID, ed.setBezier(q.id, notADependency));
         assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty()));
-        assertEquals(true, q.depControlPts.isEmpty(), "an empty set makes the lines straight again");
+        assertEquals(true, q.depPaths.isEmpty(), "an empty set makes the lines straight again");
+    }
+
+    @Test
+    void dependencyLinePathsKeepTheirTypesAndSurviveTheFileFormat() {
+        Quest dep = ed.createQuest(chapter.id, -6.5, -1.5);
+        Quest q = ed.createQuest(chapter.id, -3, -1.5);
+        q.dependencies.add(dep.id);
+        q.depControlPts.put(dep.id, java.util.List.of(1.0, 2.0, 3.0, 4.0));
+        DepPath path = new DepPath(CurveType.PERFECT, java.util.List.of(new DepPath.Pt(-5, 2.5, null),
+                new DepPath.Pt(-4, 3, CurveType.BEZIER), new DepPath.Pt(-3.5, 0.125, CurveType.BSPLINE)));
+        assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, path.toNode())));
+        assertEquals(path, q.depPaths.get(dep.id));
+        assertEquals(true, q.depControlPts.isEmpty(), "the older curve of the quest is replaced");
+        assertEquals(q.depPaths, DepPath.readAll(DepPath.writeAll(q.depPaths)), "the file format round-trips");
+        // A path with no control points is a straight line and is not stored.
+        assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, DepPath.straight().toNode())));
+        assertEquals(true, q.depPaths.isEmpty());
+        // An unknown type is refused instead of being guessed.
+        DataNode.Compound bad = DataNode.Compound.empty().with("head", "wavy").with("points", new DataNode.Lst(java.util.List.of()));
+        assertEquals(INVALID, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, bad)));
     }
 
     @Test

@@ -1,0 +1,1958 @@
+Dependency line editor with osu!lazer slider editing logic
+(based on main at 7e8784f)
+
+WHAT THIS DOES
+--------------
+Replaces the old "Edit Bezier Control Points" editor (one cubic Bezier per line, two
+draggable handles, stored as four numbers) with a point editor that follows how osu!lazer
+edits a slider path. The right-click entry on a quest is the same ("Edit Bezier Control
+Points"): it opens the editor for ALL the lines from that quest to its dependencies in the
+current chapter. Enter accepts, Esc cancels. Nothing is saved until Enter.
+
+A line is now a list of control points with segment types, not a fixed cubic:
+  * the first point sits on the dependency, the last on the quest; both always follow the
+    quests (they are not stored, they cannot be moved or removed)
+  * any number of control points between them (no maximum)
+  * a point with a type starts a new segment of that type (lazer's "red anchor"); a point
+    with no type ("Inherit") continues the segment before it. The type of the FIRST point is
+    the type of the first segment, so it can be changed but never be Inherit.
+  * segment types, as lazer's editor offers them: Linear, Bezier, Perfect curve, B-spline
+    (degree 4)
+
+CONTROLS (all in line-editing mode)
+-----------------------------------
+  Left click a point ........... select only it (Ctrl: add it to the selection)
+  Ctrl+click on a selected point  deselects it on release, unless the press became a drag
+  Drag a point ................. moves the whole selection; the grabbed point goes under the
+                                 mouse and snaps to the grid. Hold Shift for no snapping (the
+                                 same key that frees quest moving). A press becomes a drag
+                                 after 3 pixels of movement.
+  Ctrl+click on empty map ...... adds a point in the closest segment of the closest line,
+                                 selects it and lets you drag it straight away
+  Click on empty map ........... clears the selection
+  Right click a point .......... menu: Linear / Bezier / Perfect curve / B-spline / Inherit
+                                 (the current type is marked ">"), and Delete
+  Right click empty map ........ menu: Add Control Point (same as Ctrl+click)
+  Delete ....................... removes the selected points
+  Tab / Shift+Tab .............. with one point selected, next / previous type (order:
+                                 Linear, Bezier, Perfect, B-spline, Inherit; the first point
+                                 has no Inherit)
+  Alt+1 .. Alt+5 ............... set that type on the selection (same order)
+Hovering a point shows its type. Colours are lazer's: yellow = Inherit, red = Linear /
+Bezier, purple = Perfect, pink = B-spline; hovered or selected points are lighter (lazer's
+Lighten(1)), selected ones get a white frame.
+
+RULES PORTED FROM LAZER (source: ppy/osu master, MIT licence, credited in the file headers)
+-------------------------------------------------------------------------------------------
+  * Path calculation (SliderPath.calculatePath): segments end at the next typed point or at
+    the last point; a typed point is shared by the segment it ends and the one it starts;
+    segment type = type of its first point.
+  * Curve approximation (osu-framework PathApproximator / CircularArcProperties): Bezier via
+    adaptive De Casteljau subdivision, B-spline via Boehm knot insertion, circular arc,
+    linear. Tolerances are lazer's and are in pixels, so points are scaled by 26 (one quest
+    unit = 26 map pixels at zoom 1, the widget's GRID) before approximating.
+  * A Perfect curve needs exactly 3 points on a circle; otherwise it is drawn as a Bezier
+    (also when the arc would need 1000+ pieces, lazer's own limit).
+  * EnsureValidPathTypes: a Perfect segment with more than 3 points becomes Bezier.
+  * Setting Perfect on a point inside a longer segment splits the segment into a 3-point arc
+    and a segment of the previous type (updatePathTypeOfSelectedPieces).
+  * Ctrl+click / "Add control point": inserted in the segment of the control polyline that
+    is closest to the click (SliderSelectionBlueprint.addControlPoint).
+  * Removing a point merges its neighbours' segments (removeControlPoints); the selection is
+    cleared after a delete.
+  * Tab cycling, Alt+1..5, selection and Ctrl-deselect-on-release rules
+    (PathControlPointVisualiser, PathControlPointPiece).
+  * While dragging, the paths are rebuilt every frame from their state at drag start, which
+    is how lazer keeps the types of the drag's start.
+
+ADAPTATIONS (where a line between two quests differs from a free slider)
+------------------------------------------------------------------------
+  * The two ends are locked to the quests. Lazer can move a slider's head and drag its end to
+    change its length; neither makes sense here. The first point is selectable only so its
+    segment type can be changed; the last point is the quest and is not selectable.
+    Dragging a selection that contains the first point leaves that point where it is.
+  * Left out because they only exist for osu's gameplay: slider length / velocity
+    adjustment, "Split control point" (it splits one slider into two), "Convert to stream",
+    beat snap, snapping to other hit objects, the playfield-size limit on perfect arcs, and
+    Catmull (lazer only shows it for points that already have it).
+  * Snapping uses the book's grid step (like moving a quest) and also applies to the position
+    of a newly inserted point. Lazer's position snapping is a separate editor option.
+  * With several lines on screen, Ctrl+click / "Add Control Point" picks the line whose
+    control polyline is closest to the mouse. The selection can span several lines.
+  * A new line starts as Linear with no points, i.e. the straight line it is today.
+
+SAVED FORMAT AND COMPATIBILITY
+------------------------------
+  * New field Quest.depPaths: Map<depId, DepPath>. DepPath (immutable record) = type of the
+    first segment + the control points between the quests (x, y, optional type), in the same
+    units as quest positions.
+  * Book file: new key "dpath" per quest, {depId: {head: "linear", points: [{x, y, type?}]}}.
+    Numbers are rounded to 3 decimals, as the old curves were. Unknown types / non-finite or
+    out-of-range numbers make the entry invalid (it is rejected, nothing is guessed).
+  * The edit action is still "set_bezier" (history label, change log, offline queue, server
+    dispatch unchanged). Its payload per dependency accepts either the new compound or the
+    old list of four numbers, so edits queued by the old editor still apply. An accepted edit
+    replaces every curve of that quest, including old-style ones; paths with no control
+    points are straight and are not stored.
+  * Old curves (Quest.depControlPts, four numbers) are read as ONE Bezier curve with those
+    two control points, so existing lines look the same. They are converted when the quest's
+    lines are next saved from the editor. The depControlPts field is kept.
+  * NOT TOUCHED: UpstreamExporter, UpstreamImporter and everything FTB. They still read and
+    write depControlPts only, so curves made or edited with this editor are not exported to
+    the FTB format (and imported FTB curves keep working through the read rule above).
+  * Deleting a quest removes the paths that pointed at it, as it did for old curves.
+
+FILES
+-----
+  new  model/CurveType.java      segment types
+  new  model/CurveMath.java      port of PathApproximator / CircularArcProperties
+  new  model/DepPath.java        saved form, serialization, old-curve conversion
+  new  model/SliderPath.java     editable path and lazer's editing rules (no Minecraft code)
+  mod  model/Definitions.java    Quest.depPaths
+  mod  model/BookEditor.java     setBezier accepts both formats; deleting cleans depPaths
+  mod  io/BookCodec.java         read / write "dpath"
+  mod  client/QuestBookWidget.java  editor UI, drawing of lines from paths, menu entry
+  new  test/.../SliderPathTest.java   22 tests of the path rules and the format
+  mod  test/.../BookEditorTest.java   curve test updated; new path format test
+
+VERIFICATION (what was and was not checked)
+-------------------------------------------
+  * SliderPathTest: all 22 tests PASS (JUnit 5, run with javac 21 against the real DataNode).
+    They cover calculation of every type, the old cubic keeping its shape within half a
+    pixel, split-on-Perfect, Tab order, nearest-segment insertion, removal, locked ends,
+    and rejection of bad data.
+  * NOT RUN: the Gradle build, BookEditorTest and the widget. The sandbox has no Minecraft /
+    Forge / LWJGL jars and no access to their Maven repositories. QuestBookWidget was only
+    checked by compiling it and confirming that no symbol introduced by this change is
+    reported as unresolved; types from Minecraft could not be checked. Please build and try
+    the editor in game: mouse handling, the menu while the editor is open, and the look of
+    the points are the parts that only a run can confirm.
+  * BookEditorTest was edited to the new contract (setBezier now stores a DepPath) but not run.
+
+=========================== PATCH ===========================
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+index b7b62ce..ccef4c6 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+@@ -42,6 +42,8 @@ import com.levviata.reflibquests.model.Definitions.RewardTable;
+ import com.levviata.reflibquests.model.Definitions.Task;
+ import com.levviata.reflibquests.model.Definitions.WeightGroup;
+ import com.levviata.reflibquests.model.Definitions.WeightedReward;
++import com.levviata.reflibquests.model.CurveType;
++import com.levviata.reflibquests.model.DepPath;
+ import com.levviata.reflibquests.model.DependencyFocus;
+ import com.levviata.reflibquests.model.ImageDepth;
+ import com.levviata.reflibquests.model.PathClip;
+@@ -50,6 +52,7 @@ import com.levviata.reflibquests.model.QuestBook;
+ import com.levviata.reflib.api.data.DataNode;
+ import com.levviata.reflibquests.model.Definitions.Tristate;
+ import com.levviata.reflibquests.model.QuestRules;
++import com.levviata.reflibquests.model.SliderPath;
+ import com.levviata.reflibquests.model.QuestSearch;
+ import com.levviata.reflibquests.model.TeamProgress;
+ import com.levviata.reflibquests.model.TextBox;
+@@ -2170,19 +2173,22 @@ final class QuestBookWidget extends Widget {
+             drawResize(fr, book, v, zoom);
+         }
+         if (!bezierQuest.isEmpty()) {
+-            if (!bezierGrabDep.isEmpty()) {
+-                double[] c = bezierPts.get(bezierGrabDep);
+-                if (c != null && Mouse.isButtonDown(0)) {
+-                    c[bezierGrabIndex * 2] = v.worldX(lastMouseX) / GRID;
+-                    c[bezierGrabIndex * 2 + 1] = v.worldY(lastMouseY) / GRID;
++            if (pathPress != null) {
++                if (Mouse.isButtonDown(0)) {
++                    if (!pathDragging && Math.abs(lastMouseX - pathPressX) + Math.abs(lastMouseY - pathPressY) >= 3) {
++                        startPathDrag();
++                    }
++                    if (pathDragging) {
++                        applyPathDrag(v);
++                    }
+                 } else {
+-                    bezierGrabDep = "";
++                    endPathPress();
+                 }
+             }
+             // Quest icons are items, drawn at about z = 200; the handles go above them so none hides behind a quest.
+             GlStateManager.pushMatrix();
+             GlStateManager.translate(0, 0, 300);
+-            drawBezierHandles(fr, book, v);
++            drawPathEditor(fr, book, v);
+             GlStateManager.popMatrix();
+         }
+         if (showGrid) {
+@@ -2446,35 +2452,42 @@ final class QuestBookWidget extends Widget {
+         return 0xFF000000 | r << 16 | g << 8 | bl;
+     }
+ 
+-    private double[] controlPoints(Quest q, String depId) {
+-        if (bezierQuest.equals(q.id) && bezierPts.containsKey(depId)) {
+-            return bezierPts.get(depId);
+-        }
+-        List<Double> saved = q.depControlPts.get(depId);
+-        return saved == null || saved.size() != 4 ? null : new double[] {saved.get(0), saved.get(1), saved.get(2), saved.get(3)};
+-    }
++    private record PathKey(DepPath spec, double hx, double hy, double tx, double ty) {}
++
++    private final Map<PathKey, double[][]> pathCache = new java.util.HashMap<>();
+ 
+     private void drawDependency(Quest q, String depId, double dx, double dy, double sx, double sy, ViewTransform v, double thick, int tint, double flow,
+             List<PathClip.Cover> covers) {
+-        double[] c = controlPoints(q, depId);
+-        if (c == null) {
++        QuestBook book = ClientQuests.book();
++        Quest dep = book == null ? null : book.quest(depId);
++        SliderPath live = bezierQuest.equals(q.id) ? bezierPaths.get(depId) : null;
++        DepPath saved = live == null && dep != null ? DepPath.of(q, depId) : null;
++        if (live == null && saved == null) {
+             for (PathClip.Piece piece : PathClip.outside(new double[] {dx, sx}, new double[] {dy, sy}, covers)) {
+                 ladderLine(piece.xs()[0], piece.ys()[0], piece.xs()[1], piece.ys()[1], thick, tint, flow, piece.from());
+             }
+             return;
+         }
+-        int n = 40;
+-        double[] xs = new double[n + 1];
+-        double[] ys = new double[n + 1];
+-        double c1x = v.screenX(c[0] * GRID);
+-        double c1y = v.screenY(c[1] * GRID);
+-        double c2x = v.screenX(c[2] * GRID);
+-        double c2y = v.screenY(c[3] * GRID);
+-        for (int i = 0; i <= n; i++) {
+-            double t = i / (double) n;
+-            double u = 1 - t;
+-            xs[i] = u * u * u * dx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * sx;
+-            ys[i] = u * u * u * dy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * sy;
++        double[][] verts;
++        if (live != null) {
++            verts = live.vertices();
++        } else {
++            PathKey key = new PathKey(saved, dep.x, dep.y, q.x, q.y);
++            verts = pathCache.get(key);
++            if (verts == null) {
++                if (pathCache.size() > 2048) {
++                    pathCache.clear();
++                }
++                verts = saved.vertices(dep.x, dep.y, q.x, q.y);
++                pathCache.put(key, verts);
++            }
++        }
++        int n = verts[0].length;
++        double[] xs = new double[n];
++        double[] ys = new double[n];
++        for (int i = 0; i < n; i++) {
++            xs[i] = v.screenX(verts[0][i] * GRID);
++            ys[i] = v.screenY(verts[1][i] * GRID);
+         }
+         for (PathClip.Piece piece : PathClip.outside(xs, ys, covers)) {
+             ladderPath(piece.xs(), piece.ys(), piece.xs().length, thick, tint, flow, piece.from());
+@@ -2536,10 +2549,25 @@ final class QuestBookWidget extends Widget {
+     }
+ 
+     private String bezierQuest = "";
+-    private final Map<String, double[]> bezierPts = new java.util.LinkedHashMap<>();
+-
+-    private String bezierGrabDep = "";
+-    private int bezierGrabIndex;
++    /** The paths being edited, by dependency id. */
++    private final Map<String, SliderPath> bezierPaths = new java.util.LinkedHashMap<>();
++
++    /** One control point of one of the paths being edited. */
++    private record PathPoint(String dep, int index) {}
++
++    private final java.util.Set<PathPoint> pathSelection = new java.util.LinkedHashSet<>();
++    /** The point a left press landed on; it turns into a drag once the mouse has moved a few pixels. */
++    private PathPoint pathPress;
++    private int pathPressX;
++    private int pathPressY;
++    private boolean pathDragging;
++    /** A Ctrl+click on a selected point deselects it on release, unless the press turned into a drag (as in lazer). */
++    private PathPoint pathCtrlDeselect;
++    private final Map<String, DepPath> pathDragStart = new java.util.LinkedHashMap<>();
++    private double pathDragOriginX;
++    private double pathDragOriginY;
++
++    private static final int PIECE_RADIUS = 8;
+ 
+     private void startBezier(Quest q) {
+         QuestBook book = ClientQuests.book();
+@@ -2548,18 +2576,19 @@ final class QuestBookWidget extends Widget {
+             return;
+         }
+         bezierQuest = q.id;
+-        bezierPts.clear();
+-        bezierGrabDep = "";
++        bezierPaths.clear();
++        pathSelection.clear();
++        pathPress = null;
++        pathDragging = false;
++        pathCtrlDeselect = null;
+         selectedQuest = "";
+         for (String depId : q.dependencies) {
+             Quest dep = book.quest(depId);
+             if (dep == null || book.chapterOf(depId) != chapter) {
+                 continue;
+             }
+-            List<Double> saved = q.depControlPts.get(depId);
+-            bezierPts.put(depId, saved != null && saved.size() == 4
+-                    ? new double[] {saved.get(0), saved.get(1), saved.get(2), saved.get(3)}
+-                    : new double[] {dep.x, dep.y, q.x, q.y});
++            DepPath saved = DepPath.of(q, depId);
++            bezierPaths.put(depId, new SliderPath(saved == null ? DepPath.straight() : saved, dep.x, dep.y, q.x, q.y));
+         }
+     }
+ 
+@@ -2568,72 +2597,329 @@ final class QuestBookWidget extends Widget {
+         Quest q = book == null ? null : book.quest(bezierQuest);
+         if (accept && q != null) {
+             DataNode.Compound points = DataNode.Compound.empty();
+-            for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+-                Quest dep = book.quest(e.getKey());
+-                double[] c = e.getValue();
+-                boolean straight = dep != null && c[0] == dep.x && c[1] == dep.y && c[2] == q.x && c[3] == q.y;
+-                if (straight) {
+-                    continue;
++            for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++                DepPath spec = e.getValue().toSpec();
++                if (!spec.isStraight()) {
++                    points = points.with(e.getKey(), spec.toNode());
+                 }
+-                List<DataNode> nums = new ArrayList<>();
+-                for (double d : c) {
+-                    nums.add(new DataNode.Dbl(Math.round(d * 1000.0) / 1000.0));
+-                }
+-                points = points.with(e.getKey(), new DataNode.Lst(nums));
+             }
+             send("set_bezier", DataNode.Compound.empty().with("id", q.id).with("points", points));
+         }
+         bezierQuest = "";
+-        bezierPts.clear();
+-        bezierGrabDep = "";
++        bezierPaths.clear();
++        pathSelection.clear();
++        pathPress = null;
++        pathDragging = false;
++        pathCtrlDeselect = null;
+     }
+ 
+-    private Object[] handleAt(ViewTransform v, int mouseX, int mouseY) {
+-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+-            double[] c = e.getValue();
+-            for (int i = 1; i >= 0; i--) {
+-                double hx = v.screenX(c[i * 2] * GRID);
+-                double hy = v.screenY(c[i * 2 + 1] * GRID);
+-                if (Math.abs(mouseX - hx) <= 8 && Math.abs(mouseY - hy) <= 8) {
+-                    return new Object[] {e.getKey(), i};
++    private SliderPath pathFrom(DepPath spec, String depId) {
++        QuestBook book = ClientQuests.book();
++        Quest q = book == null ? null : book.quest(bezierQuest);
++        Quest dep = book == null ? null : book.quest(depId);
++        return q == null || dep == null ? null : new SliderPath(spec, dep.x, dep.y, q.x, q.y);
++    }
++
++    private java.util.Set<Integer> selectedIn(String dep) {
++        java.util.Set<Integer> out = new java.util.TreeSet<>();
++        for (PathPoint p : pathSelection) {
++            if (p.dep().equals(dep)) {
++                out.add(p.index());
++            }
++        }
++        return out;
++    }
++
++    /** The point under the mouse; later links and later points are on top, as they are drawn. */
++    private PathPoint pieceAt(ViewTransform v, int mouseX, int mouseY) {
++        PathPoint found = null;
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            SliderPath path = e.getValue();
++            for (int i = 0; i < path.size(); i++) {
++                if (!path.isSelectable(i)) {
++                    continue;
++                }
++                double hx = v.screenX(path.x(i) * GRID);
++                double hy = v.screenY(path.y(i) * GRID);
++                if (Math.abs(mouseX - hx) <= PIECE_RADIUS && Math.abs(mouseY - hy) <= PIECE_RADIUS) {
++                    found = new PathPoint(e.getKey(), i);
+                 }
+             }
+         }
+-        return null;
++        return found;
+     }
+ 
+-    private void drawBezierHandles(FontRenderer fr, QuestBook book, ViewTransform v) {
+-        Quest q = book.quest(bezierQuest);
+-        if (q == null) {
++    /** The position of the mouse in quest units, snapped to the grid unless Shift is held (as when moving a quest). */
++    private double[] mouseUnits(ViewTransform v) {
++        double mx = v.worldX(lastMouseX) / GRID;
++        double my = v.worldY(lastMouseY) / GRID;
++        if (!GuiScreen.isShiftKeyDown()) {
++            mx = snapUnits(mx);
++            my = snapUnits(my);
++        }
++        return new double[] {mx, my};
++    }
++
++    /** Ctrl+click and "Add Control Point": a new point in the closest segment of the closest line. Returns null when there is no line. */
++    private PathPoint insertPathPoint(double x, double y) {
++        String best = null;
++        double bestDistance = Double.MAX_VALUE;
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            double d = e.getValue().distanceTo(x, y);
++            if (d < bestDistance) {
++                bestDistance = d;
++                best = e.getKey();
++            }
++        }
++        if (best == null) {
++            return null;
++        }
++        return new PathPoint(best, bezierPaths.get(best).insertNear(x, y));
++    }
++
++    private void beginPathPress(PathPoint point, int mouseX, int mouseY) {
++        pathPress = point;
++        pathPressX = mouseX;
++        pathPressY = mouseY;
++        pathDragging = false;
++    }
++
++    private void startPathDrag() {
++        pathDragging = true;
++        pathCtrlDeselect = null;
++        pathDragStart.clear();
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            pathDragStart.put(e.getKey(), e.getValue().toSpec());
++        }
++        SliderPath grabbed = bezierPaths.get(pathPress.dep());
++        pathDragOriginX = grabbed.x(pathPress.index());
++        pathDragOriginY = grabbed.y(pathPress.index());
++    }
++
++    /**
++     * Moves the selected points so that the grabbed one is under the mouse. Every path is built again from the state the drag
++     * started with, which is how lazer keeps the types of the drag's start while dragging.
++     */
++    private void applyPathDrag(ViewTransform v) {
++        double[] m = mouseUnits(v);
++        double dx = m[0] - pathDragOriginX;
++        double dy = m[1] - pathDragOriginY;
++        for (Map.Entry<String, DepPath> e : pathDragStart.entrySet()) {
++            SliderPath fresh = pathFrom(e.getValue(), e.getKey());
++            if (fresh == null) {
++                continue;
++            }
++            fresh.moveSelected(selectedIn(e.getKey()), dx, dy);
++            fresh.ensureValidPathTypes();
++            bezierPaths.put(e.getKey(), fresh);
++        }
++    }
++
++    private void endPathPress() {
++        if (!pathDragging && pathCtrlDeselect != null) {
++            pathSelection.remove(pathCtrlDeselect);
++        }
++        pathPress = null;
++        pathDragging = false;
++        pathCtrlDeselect = null;
++    }
++
++    private void pathMousePressed(ViewTransform v, int mouseX, int mouseY, int button) {
++        PathPoint hit = pieceAt(v, mouseX, mouseY);
++        boolean ctrl = GuiScreen.isCtrlKeyDown();
++        if (button == 1) {
++            if (hit != null) {
++                if (!pathSelection.contains(hit)) {
++                    pathSelection.clear();
++                    pathSelection.add(hit);
++                }
++                openMenu(mouseX, mouseY, pathPointMenu());
++            } else {
++                final double[] at = mouseUnits(v);
++                openMenu(mouseX, mouseY, new MenuItem("Add Control Point", "Ctrl+Click", "", false, () -> {
++                    PathPoint added = insertPathPoint(at[0], at[1]);
++                    if (added != null) {
++                        pathSelection.clear();
++                        pathSelection.add(added);
++                    }
++                }));
++            }
++            return;
++        }
++        if (button != 0) {
+             return;
+         }
+-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+-            Quest dep = book.quest(e.getKey());
+-            if (dep == null) {
++        if (hit != null) {
++            if (ctrl && pathSelection.contains(hit)) {
++                pathCtrlDeselect = hit;
++            } else if (ctrl) {
++                pathSelection.add(hit);
++            } else {
++                pathSelection.clear();
++                pathSelection.add(hit);
++            }
++            beginPathPress(hit, mouseX, mouseY);
++        } else if (ctrl) {
++            double[] at = mouseUnits(v);
++            PathPoint added = insertPathPoint(at[0], at[1]);
++            if (added != null) {
++                pathSelection.clear();
++                pathSelection.add(added);
++                beginPathPress(added, mouseX, mouseY);
++            }
++        } else {
++            pathSelection.clear();
++        }
++    }
++
++    private MenuItem[] pathPointMenu() {
++        List<MenuItem> items = new ArrayList<>();
++        int count = pathSelection.size();
++        items.add(new MenuItem(count > 1 ? count + " Control Points" : "Control Point", "", "", false, null));
++        boolean headSelected = false;
++        boolean removable = false;
++        for (PathPoint p : pathSelection) {
++            SliderPath path = bezierPaths.get(p.dep());
++            headSelected |= p.index() == 0;
++            removable |= path != null && !path.isEnd(p.index());
++        }
++        CurveType[] types = SliderPath.EDITOR_TYPES;
++        for (int i = 0; i < types.length; i++) {
++            final CurveType type = types[i];
++            if (type == null && headSelected) {
+                 continue;
+             }
+-            double[] c = e.getValue();
+-            double[][] anchors = {{dep.x, dep.y}, {q.x, q.y}};
+-            for (int i = 0; i < 2; i++) {
+-                double ax = v.screenX(anchors[i][0] * GRID);
+-                double ay = v.screenY(anchors[i][1] * GRID);
+-                double hx = v.screenX(c[i * 2] * GRID);
+-                double hy = v.screenY(c[i * 2 + 1] * GRID);
+-                lineBetween(ax, ay, hx, hy, 0xAA7678B8);
++            boolean all = true;
++            for (PathPoint p : pathSelection) {
++                SliderPath path = bezierPaths.get(p.dep());
++                all &= path != null && path.type(p.index()) == type;
+             }
++            MenuItem item = new MenuItem((all ? "> " : "") + (type == null ? "Inherit" : type.label()), "Alt+" + (i + 1), "", false,
++                    () -> setSelectedPointType(type));
++            items.add(type == null ? item.withSeparator() : item);
++        }
++        if (removable) {
++            items.add(new MenuItem(count > 1 ? "Delete Control Points" : "Delete Control Point", "Del", "", false, this::deleteSelectedPoints).withSeparator());
++        }
++        return items.toArray(new MenuItem[0]);
++    }
++
++    private void setSelectedPointType(CurveType type) {
++        if (type == null && selectedHead()) {
++            return;
++        }
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            e.getValue().setType(selectedIn(e.getKey()), type);
++        }
++    }
++
++    private boolean selectedHead() {
++        for (PathPoint p : pathSelection) {
++            if (p.index() == 0) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private void deleteSelectedPoints() {
++        boolean any = false;
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            any |= e.getValue().remove(selectedIn(e.getKey())) > 0;
++        }
++        if (any) {
++            // The indices of the points that are left have moved, so nothing stays selected (as in lazer).
++            pathSelection.clear();
++        }
++    }
++
++    private void cycleSelectedPointType(boolean backwards) {
++        if (pathSelection.size() != 1) {
++            return;
++        }
++        PathPoint only = pathSelection.iterator().next();
++        SliderPath path = bezierPaths.get(only.dep());
++        if (path != null) {
++            path.cycleType(only.index(), backwards);
+         }
+-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+-            double[] c = e.getValue();
+-            for (int i = 0; i < 2; i++) {
+-                double hx = v.screenX(c[i * 2] * GRID);
+-                double hy = v.screenY(c[i * 2 + 1] * GRID);
+-                if (!Ui.icon(Ui.LIBRARY, "textures/icons/marker.png", hx - 8, hy - 8, 16, 16, 0xFFFFFFFF)) {
+-                    rect((int) hx - 3, (int) hy - 3, 7, 7, 0xFF66CCFF);
++    }
++
++    /** Handles the keys of the line editor; returns whether the key was one of them. */
++    private boolean pathKey(int keyCode) {
++        if (keyCode == Keyboard.KEY_DELETE) {
++            deleteSelectedPoints();
++            return true;
++        }
++        if (keyCode == Keyboard.KEY_TAB) {
++            cycleSelectedPointType(GuiScreen.isShiftKeyDown());
++            return true;
++        }
++        if (GuiScreen.isAltKeyDown() && keyCode >= Keyboard.KEY_1 && keyCode <= Keyboard.KEY_5) {
++            setSelectedPointType(SliderPath.EDITOR_TYPES[keyCode - Keyboard.KEY_1]);
++            return true;
++        }
++        return false;
++    }
++
++    /** The colours lazer gives its control points: yellow for one that inherits, red for linear and B\u00e9zier, purple for perfect, pink for B-spline. */
++    private static int pieceColour(CurveType type) {
++        if (type == null) {
++            return 0xFFFFCC22;
++        }
++        switch (type) {
++            case PERFECT:
++                return 0xFF6644CC;
++            case BSPLINE:
++                return 0xFFFF99CC;
++            default:
++                return 0xFFED1121;
++        }
++    }
++
++    /** Lazer's {@code Lighten(1)}: the colour times two, to white at most. */
++    private static int lighten(int argb) {
++        int r = Math.min(255, (argb >> 16 & 255) * 2);
++        int g = Math.min(255, (argb >> 8 & 255) * 2);
++        int b = Math.min(255, (argb & 255) * 2);
++        return 0xFF000000 | r << 16 | g << 8 | b;
++    }
++
++    private void drawPathEditor(FontRenderer fr, QuestBook book, ViewTransform v) {
++        for (SliderPath path : bezierPaths.values()) {
++            for (int i = 0; i + 1 < path.size(); i++) {
++                lineBetween(v.screenX(path.x(i) * GRID), v.screenY(path.y(i) * GRID),
++                        v.screenX(path.x(i + 1) * GRID), v.screenY(path.y(i + 1) * GRID), 0xAAFFFFFF);
++            }
++        }
++        PathPoint hover = menu.isEmpty() ? pieceAt(v, lastMouseX, lastMouseY) : null;
++        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
++            SliderPath path = e.getValue();
++            for (int i = 0; i < path.size(); i++) {
++                if (!path.isSelectable(i)) {
++                    continue;
+                 }
++                PathPoint point = new PathPoint(e.getKey(), i);
++                boolean selected = pathSelection.contains(point);
++                boolean hovered = point.equals(hover);
++                int hx = (int) v.screenX(path.x(i) * GRID);
++                int hy = (int) v.screenY(path.y(i) * GRID);
++                int colour = pieceColour(path.type(i));
++                if (selected) {
++                    rect(hx - 7, hy - 7, 15, 15, 0xFFFFFFFF);
++                }
++                rect(hx - 5, hy - 5, 11, 11, 0xFF000000);
++                rect(hx - 4, hy - 4, 9, 9, selected || hovered ? lighten(colour) : colour);
+             }
+         }
+-        String hint = "B\u00e9zier Editing | [Enter] Accept | [Esc] Cancel";
++        if (hover != null) {
++            SliderPath path = bezierPaths.get(hover.dep());
++            String label = path.type(hover.index()) == null ? "Inherit" : path.type(hover.index()).label();
++            fr.drawStringWithShadow(label, (int) v.screenX(path.x(hover.index()) * GRID) + 10, (int) v.screenY(path.y(hover.index()) * GRID) - 4, 0xFFFFFF);
++        }
++        String hint = "Line Editing | [Enter] Accept | [Esc] Cancel";
+         fr.drawStringWithShadow(hint, bounds.x() + bounds.width() - fr.getStringWidth(hint) - 34, bounds.y() + 6, 0xFFFFFF);
++        String keys = "Ctrl+Click: add / select | Right-click: menu | Del: remove | Tab, Alt+1-5: type | Shift: no snap";
++        fr.drawStringWithShadow(keys, bounds.x() + bounds.width() - fr.getStringWidth(keys) - 34, bounds.y() + 18, 0xFFFFFF);
+     }
+ 
+     private static void lineBetween(double x1, double y1, double x2, double y2, int argb) {
+@@ -5281,7 +5567,7 @@ final class QuestBookWidget extends Widget {
+         if (hasDeps) {
+             items.add(new MenuItem("Edit B\u00e9zier Control Points", "", "lib:star", false, () -> startBezier(target)));
+         }
+-        if (!target.depControlPts.isEmpty()) {
++        if (!target.depControlPts.isEmpty() || !target.depPaths.isEmpty()) {
+             items.add(new MenuItem("Clear B\u00e9zier Control Points", "", "", false,
+                     () -> send("set_bezier", DataNode.Compound.empty().with("id", target.id).with("points", DataNode.Compound.empty()))));
+         }
+@@ -5923,6 +6209,7 @@ final class QuestBookWidget extends Widget {
+             copy.size = own > 0 ? own : orig.size;
+             copy.dependencies.clear();
+             copy.depControlPts = new java.util.LinkedHashMap<>();
++            copy.depPaths = new java.util.LinkedHashMap<>();
+             linkNodes.add(copy);
+             linkIds.put(copy, l.id());
+         }
+@@ -6013,15 +6300,11 @@ final class QuestBookWidget extends Widget {
+             }
+             return true;
+         }
+-        if (!bezierQuest.isEmpty()) {
++        if (!bezierQuest.isEmpty() && menu.isEmpty()) {
+             QuestBook bk = ClientQuests.book();
+             Chapter ch = bk == null ? null : currentChapter(bk);
+-            if (button == 0 && ch != null) {
+-                Object[] h = handleAt(viewFor(ch, mapRect()), mouseX, mouseY);
+-                if (h != null) {
+-                    bezierGrabDep = (String) h[0];
+-                    bezierGrabIndex = (Integer) h[1];
+-                }
++            if (ch != null) {
++                pathMousePressed(viewFor(ch, mapRect()), mouseX, mouseY, button);
+             }
+             return true;
+         }
+@@ -6371,7 +6654,7 @@ final class QuestBookWidget extends Widget {
+             return true;
+         }
+         if (!bezierQuest.isEmpty()) {
+-            bezierGrabDep = "";
++            endPathPress();
+             return true;
+         }
+         if (!pressedOnMap || button != 0) {
+@@ -6908,6 +7191,8 @@ final class QuestBookWidget extends Widget {
+                 endBezier(true);
+             } else if (keyCode == Keyboard.KEY_ESCAPE) {
+                 endBezier(false);
++            } else {
++                pathKey(keyCode);
+             }
+             return true;
+         }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java b/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
+index 20c8b5d..44f4861 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
+@@ -196,6 +196,9 @@ public final class BookCodec {
+         if (!q.depControlPts.isEmpty()) {
+             o = o.with("dcp", com.levviata.reflibquests.model.ControlPoints.write(q.depControlPts));
+         }
++        if (!q.depPaths.isEmpty()) {
++            o = o.with("dpath", com.levviata.reflibquests.model.DepPath.writeAll(q.depPaths));
++        }
+         if (q.dependencyMode != DependencyMode.ALL_COMPLETED) {
+             o = o.with("depMode", q.dependencyMode.name());
+         }
+@@ -377,6 +380,7 @@ public final class BookCodec {
+         }
+         q.dependencies.addAll(strings(c.getList("deps")));
+         q.depControlPts = com.levviata.reflibquests.model.ControlPoints.read(c.getCompound("dcp"));
++        q.depPaths = com.levviata.reflibquests.model.DepPath.readAll(c.getCompound("dpath"));
+         q.dependencyMode = DependencyMode.parse(c.getString("depMode", "ALL_COMPLETED"));
+         q.minRequiredDependencies = c.getInt("minDeps", 0);
+         q.maxCompletableDependents = c.getInt("maxDependents", 0);
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
+index c888837..c550303 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
+@@ -709,20 +709,29 @@ public final class BookEditor {
+         return q;
+     }
+ 
++    /**
++     * Sets the shape of the lines from a quest to its dependencies: {@code points} holds, by dependency id, the path of every
++     * line that is not straight (a line left out is straight). Each entry is either a path as {@link DepPath#toNode()} writes it
++     * or the four numbers of the older editor's curve, which is read as one B\u00e9zier curve. Every curve the quest had is
++     * replaced, those of the older editor included.
++     */
+     public Result setBezier(String questId, DataNode.Compound points) {
+         Quest q = book.quest(questId);
+         if (q == null) {
+             return Result.NOT_FOUND;
+         }
+-        java.util.Map<String, List<Double>> next = new java.util.LinkedHashMap<>();
++        java.util.Map<String, DepPath> next = new java.util.LinkedHashMap<>();
+         for (java.util.Map.Entry<String, DataNode> e : points.entries().entrySet()) {
+-            List<Double> pts = ControlPoints.parse(e.getValue());
+-            if (pts == null || !q.dependencies.contains(e.getKey())) {
++            DepPath path = DepPath.fromNode(e.getValue());
++            if (path == null || !q.dependencies.contains(e.getKey())) {
+                 return Result.INVALID;
+             }
+-            next.put(e.getKey(), pts);
++            if (!path.isStraight()) {
++                next.put(e.getKey(), path);
++            }
+         }
+-        q.depControlPts = next;
++        q.depPaths = next;
++        q.depControlPts = new java.util.LinkedHashMap<>();
+         return Result.OK;
+     }
+ 
+@@ -1050,6 +1059,7 @@ public final class BookEditor {
+             for (Quest q : c.quests) {
+                 q.dependencies.removeIf(questIds::contains);
+                 q.depControlPts.keySet().removeIf(questIds::contains);
++                q.depPaths.keySet().removeIf(questIds::contains);
+             }
+             c.links.removeIf(l -> questIds.contains(l.linkedQuest()));
+         }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveMath.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveMath.java
+new file mode 100644
+index 0000000..c4d5e11
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveMath.java
+@@ -0,0 +1,219 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ *
++ * The approximation of B\u00e9zier curves, B-splines and circular arcs is a port of osu-framework's PathApproximator and
++ * CircularArcProperties (https://github.com/ppy/osu-framework, Copyright (c) ppy Pty Ltd, MIT Licence). The tolerances are
++ * lazer's own and are in the units of a screen pixel, so callers scale their points to pixels first (see SliderPath).
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.util.ArrayDeque;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.List;
++
++/** Turns the control points of one path segment into a polyline. A point is a {@code double[] {x, y}} that is never changed once made. */
++final class CurveMath {
++
++    /** The most a B\u00e9zier piece may bend away from flat, in pixels, before it is subdivided further. */
++    static final double BEZIER_TOLERANCE = 0.25;
++
++    private static final double ARC_TOLERANCE = 0.1;
++
++    /** Osu-framework's {@code Precision.FLOAT_EPSILON}. */
++    private static final double EPSILON = 1e-3;
++
++    private CurveMath() {}
++
++    /** The circle through three points, as lazer's {@code CircularArcProperties} computes it. */
++    record Arc(boolean valid, double thetaStart, double thetaRange, double direction, double radius, double cx, double cy) {
++
++        static final Arc INVALID = new Arc(false, 0, 0, 0, 0, 0, 0);
++
++        static Arc of(double[] a, double[] b, double[] c) {
++            // A degenerate triangle: give up, the caller falls back to a more stable curve.
++            if (Math.abs((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])) <= EPSILON) {
++                return INVALID;
++            }
++            double d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
++            double aSq = a[0] * a[0] + a[1] * a[1];
++            double bSq = b[0] * b[0] + b[1] * b[1];
++            double cSq = c[0] * c[0] + c[1] * c[1];
++            double cx = (aSq * (b[1] - c[1]) + bSq * (c[1] - a[1]) + cSq * (a[1] - b[1])) / d;
++            double cy = (aSq * (c[0] - b[0]) + bSq * (a[0] - c[0]) + cSq * (b[0] - a[0])) / d;
++            double dax = a[0] - cx;
++            double day = a[1] - cy;
++            double dcx = c[0] - cx;
++            double dcy = c[1] - cy;
++            double radius = Math.hypot(dax, day);
++            double thetaStart = Math.atan2(day, dax);
++            double thetaEnd = Math.atan2(dcy, dcx);
++            while (thetaEnd < thetaStart) {
++                thetaEnd += 2 * Math.PI;
++            }
++            double direction = 1;
++            double thetaRange = thetaEnd - thetaStart;
++            // Which way round the circle to draw depends on which side of AC the point B lies.
++            double orthoX = c[1] - a[1];
++            double orthoY = -(c[0] - a[0]);
++            if (orthoX * (b[0] - a[0]) + orthoY * (b[1] - a[1]) < 0) {
++                direction = -direction;
++                thetaRange = 2 * Math.PI - thetaRange;
++            }
++            return new Arc(true, thetaStart, thetaRange, direction, radius, cx, cy);
++        }
++
++        /** How many points the approximation of the arc takes. */
++        int pointCount() {
++            return 2 * radius <= ARC_TOLERANCE ? 2
++                    : Math.max(2, (int) Math.ceil(thetaRange / (2 * Math.acos(1 - ARC_TOLERANCE / radius))));
++        }
++    }
++
++    static List<double[]> linear(double[][] controlPoints) {
++        return new ArrayList<>(Arrays.asList(controlPoints));
++    }
++
++    static List<double[]> bezier(double[][] controlPoints) {
++        return bspline(controlPoints, Math.max(1, controlPoints.length - 1));
++    }
++
++    /** The circular arc through exactly three points; a B\u00e9zier curve when they are on a line. */
++    static List<double[]> arc(double[][] controlPoints) {
++        Arc pr = Arc.of(controlPoints[0], controlPoints[1], controlPoints[2]);
++        if (!pr.valid()) {
++            return bezier(controlPoints);
++        }
++        int amount = pr.pointCount();
++        List<double[]> out = new ArrayList<>(amount);
++        for (int i = 0; i < amount; i++) {
++            double fract = (double) i / (amount - 1);
++            double theta = pr.thetaStart() + pr.direction() * fract * pr.thetaRange();
++            out.add(new double[] {pr.cx() + Math.cos(theta) * pr.radius(), pr.cy() + Math.sin(theta) * pr.radius()});
++        }
++        return out;
++    }
++
++    /**
++     * A clamped uniform B-spline of the given degree, split into B\u00e9zier pieces at its knots and then subdivided until each
++     * piece is flat enough. With a degree of at least the number of points it is one B\u00e9zier curve.
++     */
++    static List<double[]> bspline(double[][] controlPoints, int degree) {
++        if (degree < 1) {
++            throw new IllegalArgumentException("degree");
++        }
++        if (controlPoints.length < 2) {
++            List<double[]> one = new ArrayList<>();
++            if (controlPoints.length == 1) {
++                one.add(controlPoints[0]);
++            }
++            return one;
++        }
++        degree = Math.min(degree, controlPoints.length - 1);
++        int pointCount = controlPoints.length - 1;
++
++        List<double[]> output = new ArrayList<>();
++        List<double[][]> pieces = toBezier(controlPoints, degree);
++        // A stack that stands in for recursion; the first piece is on top.
++        ArrayDeque<double[][]> toFlatten = new ArrayDeque<>();
++        for (int i = pieces.size() - 1; i >= 0; i--) {
++            toFlatten.push(pieces.get(i));
++        }
++        ArrayDeque<double[][]> freeBuffers = new ArrayDeque<>();
++        double[][] buffer1 = new double[degree + 1][];
++        double[][] buffer2 = new double[degree * 2 + 1][];
++        double[][] leftChild = buffer2;
++
++        while (!toFlatten.isEmpty()) {
++            double[][] parent = toFlatten.pop();
++            if (isFlatEnough(parent)) {
++                approximate(parent, output, buffer1, buffer2, degree + 1);
++                freeBuffers.push(parent);
++                continue;
++            }
++            double[][] rightChild = freeBuffers.isEmpty() ? new double[degree + 1][] : freeBuffers.pop();
++            subdivide(parent, leftChild, rightChild, buffer1, degree + 1);
++            // The parent's array is reused for the left child.
++            for (int i = 0; i < degree + 1; i++) {
++                parent[i] = leftChild[i];
++            }
++            toFlatten.push(rightChild);
++            toFlatten.push(parent);
++        }
++        output.add(controlPoints[pointCount]);
++        return output;
++    }
++
++    /** Boehm's algorithm: the B\u00e9zier pieces, in order, a B-spline of this degree is made of. */
++    private static List<double[][]> toBezier(double[][] controlPoints, int degree) {
++        int pointCount = controlPoints.length - 1;
++        double[][] points = controlPoints.clone();
++        List<double[][]> result = new ArrayList<>();
++        if (degree == pointCount) {
++            // No knots to insert: one B\u00e9zier curve.
++            result.add(points);
++            return result;
++        }
++        for (int i = 0; i < pointCount - degree; i++) {
++            double[][] piece = new double[degree + 1][];
++            piece[0] = points[i];
++            // Insert the knot degree - 1 times.
++            for (int j = 0; j < degree - 1; j++) {
++                piece[j + 1] = points[i + 1];
++                for (int k = 1; k < degree - j; k++) {
++                    int l = Math.min(k, pointCount - degree - i);
++                    points[i + k] = new double[] {(l * points[i + k][0] + points[i + k + 1][0]) / (l + 1),
++                            (l * points[i + k][1] + points[i + k + 1][1]) / (l + 1)};
++                }
++            }
++            piece[degree] = points[i + 1];
++            result.add(piece);
++        }
++        result.add(Arrays.copyOfRange(points, pointCount - degree, points.length));
++        return result;
++    }
++
++    /** Whether the second differences of the points are small enough for the piece to count as flat. */
++    private static boolean isFlatEnough(double[][] controlPoints) {
++        for (int i = 1; i < controlPoints.length - 1; i++) {
++            double x = controlPoints[i - 1][0] - 2 * controlPoints[i][0] + controlPoints[i + 1][0];
++            double y = controlPoints[i - 1][1] - 2 * controlPoints[i][1] + controlPoints[i + 1][1];
++            if (x * x + y * y > BEZIER_TOLERANCE * BEZIER_TOLERANCE * 4) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    /** Splits a B\u00e9zier curve of {@code count} points in two halves; {@code mid} is scratch space. */
++    private static void subdivide(double[][] controlPoints, double[][] l, double[][] r, double[][] mid, int count) {
++        for (int i = 0; i < count; i++) {
++            mid[i] = controlPoints[i];
++        }
++        for (int i = 0; i < count; i++) {
++            l[i] = mid[0];
++            r[count - i - 1] = mid[count - i - 1];
++            for (int j = 0; j < count - i - 1; j++) {
++                mid[j] = new double[] {(mid[j][0] + mid[j + 1][0]) / 2, (mid[j][1] + mid[j + 1][1]) / 2};
++            }
++        }
++    }
++
++    /** De Casteljau: a piecewise linear approximation of a flat B\u00e9zier piece with as many points as it has control points. */
++    private static void approximate(double[][] controlPoints, List<double[]> output, double[][] buffer1, double[][] buffer2, int count) {
++        double[][] l = buffer2;
++        double[][] r = buffer1;
++        subdivide(controlPoints, l, r, buffer1, count);
++        for (int i = 0; i < count - 1; i++) {
++            l[count + i] = r[i + 1];
++        }
++        output.add(controlPoints[0]);
++        for (int i = 1; i < count - 1; i++) {
++            int index = 2 * i;
++            output.add(new double[] {0.25 * (l[index - 1][0] + 2 * l[index][0] + l[index + 1][0]),
++                    0.25 * (l[index - 1][1] + 2 * l[index][1] + l[index + 1][1])});
++        }
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveType.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveType.java
+new file mode 100644
+index 0000000..a1cacb5
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/CurveType.java
+@@ -0,0 +1,47 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++/**
++ * The kinds of path segment the editor of a dependency line offers. They are the ones osu!lazer's slider editor offers when
++ * editing: Linear, B\u00e9zier, Perfect curve and B-spline of degree 4. (Catmull is left out: lazer only shows it for a point
++ * that already has it, and no path here can have one.)
++ */
++public enum CurveType {
++    LINEAR("linear", "Linear"),
++    BEZIER("bezier", "B\u00e9zier"),
++    PERFECT("perfect", "Perfect curve"),
++    BSPLINE("bspline", "B-spline");
++
++    /** The degree lazer's editor gives every B-spline it makes. */
++    public static final int BSPLINE_DEGREE = 4;
++
++    private final String id;
++    private final String label;
++
++    CurveType(String id, String label) {
++        this.id = id;
++        this.label = label;
++    }
++
++    public String id() {
++        return id;
++    }
++
++    public String label() {
++        return label;
++    }
++
++    /** The type with that id, or null when there is none. */
++    public static CurveType parse(String id) {
++        for (CurveType t : values()) {
++            if (t.id.equals(id)) {
++                return t;
++            }
++        }
++        return null;
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
+index ff2f32f..3f59fd0 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
+@@ -221,6 +221,9 @@ public final class Definitions {
+         public final List<String> dependencies = new ArrayList<>();
+ 
+         public java.util.Map<String, List<Double>> depControlPts = new java.util.LinkedHashMap<>();
++
++        /** The shape of the line to each dependency that has a path made with the line editor, by dependency id. */
++        public java.util.Map<String, DepPath> depPaths = new java.util.LinkedHashMap<>();
+         public DependencyMode dependencyMode = DependencyMode.ALL_COMPLETED;
+ 
+         public int minRequiredDependencies;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/DepPath.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/DepPath.java
+new file mode 100644
+index 0000000..05faa4f
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/DepPath.java
+@@ -0,0 +1,139 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++
++import com.levviata.reflib.api.data.DataNode;
++
++/**
++ * The saved shape of the line from a dependency to the quest that needs it. The line starts on the dependency and ends on the
++ * quest; those two points always follow the quests and are not stored. What is stored is the type of the first segment
++ * ({@code head}) and the control points in between ({@code inner}), in the units of the quests' positions. A point whose type is
++ * null belongs to the segment before it; a point with a type starts a new segment of that type (this is lazer's model of a
++ * slider path, see {@link SliderPath}).
++ */
++public record DepPath(CurveType head, List<Pt> inner) {
++
++    /** A control point between the two quests; {@code type} is null when the point continues the segment before it. */
++    public record Pt(double x, double y, CurveType type) {}
++
++    public DepPath {
++        head = head == null ? CurveType.LINEAR : head;
++        inner = List.copyOf(inner);
++    }
++
++    /** The line with no control points, which is a straight line. */
++    public static DepPath straight() {
++        return new DepPath(CurveType.LINEAR, List.of());
++    }
++
++    /** Whether the line is straight, which is when it has no control points. */
++    public boolean isStraight() {
++        return inner.isEmpty();
++    }
++
++    /** The line a curve of the older editor had: one B\u00e9zier curve with two control points, as {@code x1, y1, x2, y2}. */
++    public static DepPath fromLegacy(List<Double> four) {
++        return new DepPath(CurveType.BEZIER,
++                List.of(new Pt(four.get(0), four.get(1), null), new Pt(four.get(2), four.get(3), null)));
++    }
++
++    /** The polyline of the line from (hx, hy) to (tx, ty) as {@code {xs, ys}}. */
++    public double[][] vertices(double hx, double hy, double tx, double ty) {
++        return new SliderPath(this, hx, hy, tx, ty).vertices();
++    }
++
++    private static double round(double d) {
++        return Math.round(d * 1000.0) / 1000.0;
++    }
++
++    public DataNode.Compound toNode() {
++        List<DataNode> points = new ArrayList<>();
++        for (Pt p : inner) {
++            DataNode.Compound c = DataNode.Compound.empty().with("x", round(p.x())).with("y", round(p.y()));
++            if (p.type() != null) {
++                c = c.with("type", p.type().id());
++            }
++            points.add(c);
++        }
++        return DataNode.Compound.empty().with("head", head.id()).with("points", new DataNode.Lst(points));
++    }
++
++    /**
++     * Reads a path: either the compound {@link #toNode()} writes, or the four numbers of the older editor's curve. Returns null
++     * when the data is not one of them, has an unknown type, or has a number that is not finite or is out of range.
++     */
++    public static DepPath fromNode(DataNode node) {
++        if (node instanceof DataNode.Lst) {
++            List<Double> four = ControlPoints.parse(node);
++            return four == null ? null : fromLegacy(four);
++        }
++        if (!(node instanceof DataNode.Compound c)) {
++            return null;
++        }
++        CurveType head = CurveType.parse(c.getString("head", ""));
++        if (head == null) {
++            return null;
++        }
++        List<Pt> inner = new ArrayList<>();
++        for (DataNode item : c.getList("points")) {
++            if (!(item instanceof DataNode.Compound p) || !p.has("x") || !p.has("y")) {
++                return null;
++            }
++            double x = p.getDouble("x", Double.NaN);
++            double y = p.getDouble("y", Double.NaN);
++            if (!Double.isFinite(x) || !Double.isFinite(y) || Math.abs(x) > ControlPoints.LIMIT || Math.abs(y) > ControlPoints.LIMIT) {
++                return null;
++            }
++            CurveType type = null;
++            if (p.has("type")) {
++                type = CurveType.parse(p.getString("type", ""));
++                if (type == null) {
++                    return null;
++                }
++            }
++            inner.add(new Pt(x, y, type));
++        }
++        return new DepPath(head, inner);
++    }
++
++    /**
++     * The path of the line from the quest to one of its dependencies: the one made with the line editor, otherwise the curve of
++     * the older editor read as one B\u00e9zier curve, otherwise null (a straight line).
++     */
++    public static DepPath of(Definitions.Quest quest, String depId) {
++        DepPath path = quest.depPaths.get(depId);
++        if (path != null) {
++            return path;
++        }
++        List<Double> legacy = quest.depControlPts.get(depId);
++        return legacy != null && legacy.size() == 4 ? fromLegacy(legacy) : null;
++    }
++
++    /** Reads the paths of a quest by dependency id; entries that are not a path are left out. */
++    public static Map<String, DepPath> readAll(DataNode.Compound c) {
++        Map<String, DepPath> out = new LinkedHashMap<>();
++        for (Map.Entry<String, DataNode> e : c.entries().entrySet()) {
++            DepPath path = fromNode(e.getValue());
++            if (path != null) {
++                out.put(e.getKey(), path);
++            }
++        }
++        return out;
++    }
++
++    public static DataNode.Compound writeAll(Map<String, DepPath> paths) {
++        DataNode.Compound o = DataNode.Compound.empty();
++        for (Map.Entry<String, DepPath> e : paths.entrySet()) {
++            o = o.with(e.getKey(), e.getValue().toNode());
++        }
++        return o;
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/SliderPath.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/SliderPath.java
+new file mode 100644
+index 0000000..5a4e106
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/SliderPath.java
+@@ -0,0 +1,381 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ *
++ * The rules of this class follow osu!lazer's slider editing (https://github.com/ppy/osu, Copyright (c) ppy Pty Ltd, MIT Licence):
++ * SliderPath, PathControlPoint, PathControlPointVisualiser and SliderSelectionBlueprint. Where a rule differs because the line
++ * joins two quests instead of being a free slider, the comment says so.
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Collection;
++import java.util.List;
++import java.util.TreeSet;
++
++/**
++ * The line from a dependency to the quest that needs it, as a list of control points that is being edited.
++ *
++ * <p>The first control point (index 0) sits on the dependency and the last one on the quest. They follow the quests and cannot be
++ * moved or removed; lazer's slider can move its head and change its length, a line between two quests cannot. The type of the
++ * first point is the type of the first segment, so it can be changed but never be "inherit".
++ *
++ * <p>The rules, as in lazer: a point with a type starts a segment of that type that runs up to the next point with a type (that
++ * point is shared) or to the last point; a point without a type (null, "inherit") belongs to the segment before it.
++ */
++public final class SliderPath {
++
++    /**
++     * Lazer works in screen pixels of its playfield and its tolerances are in pixels. A quest unit is {@code 26} pixels of the
++     * map at zoom 1 (the map's grid), so the points are scaled by this before they are approximated.
++     */
++    public static final double PIXELS_PER_UNIT = 26.0;
++
++    /** The types Tab and Alt+1 to Alt+5 walk through, in lazer's order; null is "inherit". */
++    public static final CurveType[] EDITOR_TYPES = {CurveType.LINEAR, CurveType.BEZIER, CurveType.PERFECT, CurveType.BSPLINE, null};
++
++    private static final class Point {
++        double x;
++        double y;
++        CurveType type;
++
++        Point(double x, double y, CurveType type) {
++            this.x = x;
++            this.y = y;
++            this.type = type;
++        }
++    }
++
++    private final List<Point> points = new ArrayList<>();
++
++    /** A path from the saved form, between the dependency at (hx, hy) and the quest at (tx, ty). */
++    public SliderPath(DepPath spec, double hx, double hy, double tx, double ty) {
++        points.add(new Point(hx, hy, spec.head()));
++        for (DepPath.Pt p : spec.inner()) {
++            points.add(new Point(p.x(), p.y(), p.type()));
++        }
++        points.add(new Point(tx, ty, null));
++    }
++
++    /** Moves the first and the last point to where the two quests are. */
++    public void setEnds(double hx, double hy, double tx, double ty) {
++        Point head = points.get(0);
++        head.x = hx;
++        head.y = hy;
++        Point tail = points.get(points.size() - 1);
++        tail.x = tx;
++        tail.y = ty;
++    }
++
++    /** The saved form; the two ends are not part of it. */
++    public DepPath toSpec() {
++        List<DepPath.Pt> inner = new ArrayList<>();
++        for (int i = 1; i < points.size() - 1; i++) {
++            Point p = points.get(i);
++            inner.add(new DepPath.Pt(p.x, p.y, p.type));
++        }
++        return new DepPath(points.get(0).type, inner);
++    }
++
++    public int size() {
++        return points.size();
++    }
++
++    public double x(int i) {
++        return points.get(i).x;
++    }
++
++    public double y(int i) {
++        return points.get(i).y;
++    }
++
++    /** The type of the point; null when it inherits the segment before it. */
++    public CurveType type(int i) {
++        return points.get(i).type;
++    }
++
++    /** Whether the point is the first or the last one, which sit on the quests. */
++    public boolean isEnd(int i) {
++        return i == 0 || i == points.size() - 1;
++    }
++
++    /**
++     * Whether the point can be selected: every point but the last one. The last one is the quest itself and has no type of its
++     * own; the first one can be selected to change the type of the first segment.
++     */
++    public boolean isSelectable(int i) {
++        return i >= 0 && i < points.size() - 1;
++    }
++
++    // ---------------------------------------------------------------------------------------------------------------------
++    // The path
++
++    /** The polyline the points make, as {@code {xs, ys}} in the units of the quests. */
++    public double[][] vertices() {
++        int n = points.size();
++        double[][] scaled = new double[n][];
++        for (int i = 0; i < n; i++) {
++            scaled[i] = new double[] {points.get(i).x * PIXELS_PER_UNIT, points.get(i).y * PIXELS_PER_UNIT};
++        }
++        List<double[]> path = new ArrayList<>();
++        int start = 0;
++        for (int i = 0; i < n; i++) {
++            if (points.get(i).type == null && i < n - 1) {
++                continue;
++            }
++            // This point ends the segment that started at `start`.
++            double[][] segment = Arrays.copyOfRange(scaled, start, i + 1);
++            CurveType type = points.get(start).type == null ? CurveType.LINEAR : points.get(start).type;
++            if (segment.length == 1) {
++                path.add(segment[0]);
++            } else if (segment.length > 1) {
++                List<double[]> sub = subPath(segment, type);
++                // The first vertex is the last one of the segment before when they are the same.
++                boolean skipFirst = !path.isEmpty() && !sub.isEmpty() && Arrays.equals(path.get(path.size() - 1), sub.get(0));
++                for (int j = skipFirst ? 1 : 0; j < sub.size(); j++) {
++                    path.add(sub.get(j));
++                }
++            }
++            start = i;
++        }
++        double[][] out = new double[2][path.size()];
++        for (int i = 0; i < path.size(); i++) {
++            out[0][i] = path.get(i)[0] / PIXELS_PER_UNIT;
++            out[1][i] = path.get(i)[1] / PIXELS_PER_UNIT;
++        }
++        return out;
++    }
++
++    private static List<double[]> subPath(double[][] segment, CurveType type) {
++        switch (type) {
++            case LINEAR:
++                return CurveMath.linear(segment);
++            case PERFECT:
++                if (segment.length == 3) {
++                    CurveMath.Arc arc = CurveMath.Arc.of(segment[0], segment[1], segment[2]);
++                    // A near-straight arc needs a radius so large that it is better drawn as a B\u00e9zier curve (lazer's limit).
++                    if (arc.valid() && arc.pointCount() < 1000) {
++                        List<double[]> sub = CurveMath.arc(segment);
++                        if (!sub.isEmpty()) {
++                            return sub;
++                        }
++                    }
++                }
++                break;
++            case BSPLINE:
++                return CurveMath.bspline(segment, CurveType.BSPLINE_DEGREE);
++            default:
++                break;
++        }
++        // A B\u00e9zier curve, and what a perfect curve falls back to when it is not three points on a circle.
++        return CurveMath.bspline(segment, segment.length);
++    }
++
++    // ---------------------------------------------------------------------------------------------------------------------
++    // Segments and types
++
++    /**
++     * The points of the segment the point belongs to, as indices: the point that starts the segment, the points that inherit it,
++     * and the point that ends it (the next one with a type, which also starts the next segment). Lazer's {@code PointsInSegment}.
++     */
++    public List<Integer> pointsInSegment(int index) {
++        boolean found = false;
++        List<Integer> current = new ArrayList<>();
++        for (int i = 0; i < points.size(); i++) {
++            if (points.get(i).type != null) {
++                if (!found) {
++                    current.clear();
++                } else {
++                    current.add(i);
++                    break;
++                }
++            }
++            current.add(i);
++            if (i == index) {
++                found = true;
++            }
++        }
++        return current;
++    }
++
++    /**
++     * Corrects types that cannot work, as lazer's {@code EnsureValidPathTypes}: a perfect curve needs exactly three points, so
++     * one with more becomes a B\u00e9zier curve. (Lazer also turns an arc wider than its playfield into a B\u00e9zier curve; the map has
++     * no such limit, so that rule is left out.)
++     */
++    public void ensureValidPathTypes() {
++        List<Integer> current = new ArrayList<>();
++        for (int i = 0; i < points.size(); i++) {
++            if (points.get(i).type != null) {
++                current.add(i);
++                ensureValidSegment(current);
++                current.clear();
++            }
++            current.add(i);
++        }
++        ensureValidSegment(current);
++    }
++
++    private void ensureValidSegment(List<Integer> segment) {
++        if (segment.isEmpty()) {
++            return;
++        }
++        Point first = points.get(segment.get(0));
++        if (first.type == CurveType.PERFECT && segment.size() > 3) {
++            first.type = CurveType.BEZIER;
++        }
++    }
++
++    private CurveType[] types() {
++        CurveType[] out = new CurveType[points.size()];
++        for (int i = 0; i < out.length; i++) {
++            out[i] = points.get(i).type;
++        }
++        return out;
++    }
++
++    /**
++     * Gives every selected point the type (null for "inherit"), as lazer's {@code updatePathTypeOfSelectedPieces}. A perfect
++     * curve cannot be made out of four or more points, so the segment is split into one three point arc and a segment of the
++     * previous type. Nothing happens when "inherit" is asked for and the first point is selected, because the first point must
++     * have a type. Returns whether any type changed.
++     */
++    public boolean setType(Collection<Integer> selected, CurveType type) {
++        if (type == null && selected.contains(0)) {
++            return false;
++        }
++        CurveType[] before = types();
++        for (int index : new TreeSet<>(selected)) {
++            if (!isSelectable(index)) {
++                continue;
++            }
++            List<Integer> segment = pointsInSegment(index);
++            int indexInSegment = segment.indexOf(index);
++            if (type == CurveType.PERFECT) {
++                int third = indexInSegment + 2;
++                if (segment.size() > third + 1) {
++                    points.get(segment.get(third)).type = points.get(segment.get(0)).type;
++                }
++            }
++            points.get(index).type = type;
++        }
++        ensureValidPathTypes();
++        return !Arrays.equals(before, types());
++    }
++
++    /**
++     * What Tab does with one selected point: the next type in {@link #EDITOR_TYPES} (the one before when {@code backwards}), until
++     * the point really has it. The first point has no "inherit". Returns whether the type changed.
++     */
++    public boolean cycleType(int index, boolean backwards) {
++        if (!isSelectable(index)) {
++            return false;
++        }
++        List<CurveType> valid = new ArrayList<>(Arrays.asList(EDITOR_TYPES));
++        if (index == 0) {
++            valid.removeIf(t -> t == null);
++        }
++        CurveType original = points.get(index).type;
++        int current = valid.indexOf(original);
++        if (current < 0 && backwards) {
++            current = 0;
++        }
++        // Setting a type can be undone by ensureValidPathTypes, in which case the next one is tried; every type is tried once.
++        for (int tries = 0; tries < valid.size(); tries++) {
++            current = (valid.size() + current + (backwards ? -1 : 1)) % valid.size();
++            setType(List.of(index), valid.get(current));
++            if (points.get(index).type == valid.get(current)) {
++                break;
++            }
++        }
++        return points.get(index).type != original;
++    }
++
++    // ---------------------------------------------------------------------------------------------------------------------
++    // Points
++
++    /**
++     * Inserts a new point, without a type, into the segment of the control polyline that is closest to (x, y), as lazer does for
++     * Ctrl+click and for "Add control point". Returns its index.
++     */
++    public int insertNear(double x, double y) {
++        int insertionIndex = 0;
++        double minDistance = Double.MAX_VALUE;
++        for (int i = 0; i < points.size() - 1; i++) {
++            double dist = distanceToSegment(x, y, points.get(i), points.get(i + 1));
++            if (dist < minDistance) {
++                insertionIndex = i + 1;
++                minDistance = dist;
++            }
++        }
++        points.add(insertionIndex, new Point(x, y, null));
++        ensureValidPathTypes();
++        return insertionIndex;
++    }
++
++    /** How far (x, y) is from the closest segment of the control polyline, the measure {@link #insertNear} goes by. */
++    public double distanceTo(double x, double y) {
++        double min = Double.MAX_VALUE;
++        for (int i = 0; i < points.size() - 1; i++) {
++            min = Math.min(min, distanceToSegment(x, y, points.get(i), points.get(i + 1)));
++        }
++        return min;
++    }
++
++    private static double distanceToSegment(double px, double py, Point a, Point b) {
++        double vx = b.x - a.x;
++        double vy = b.y - a.y;
++        double wx = px - a.x;
++        double wy = py - a.y;
++        double c1 = vx * wx + vy * wy;
++        double cx;
++        double cy;
++        if (c1 <= 0) {
++            cx = a.x;
++            cy = a.y;
++        } else {
++            double c2 = vx * vx + vy * vy;
++            if (c2 <= c1) {
++                cx = b.x;
++                cy = b.y;
++            } else {
++                double t = c1 / c2;
++                cx = a.x + t * vx;
++                cy = a.y + t * vy;
++            }
++        }
++        return Math.hypot(px - cx, py - cy);
++    }
++
++    /**
++     * Removes the points, as lazer's {@code removeControlPoints}. The two ends cannot be removed. Returns how many were removed.
++     * (Lazer deletes the slider when too few points are left; a line always keeps its two ends and so stays valid.)
++     */
++    public int remove(Collection<Integer> indices) {
++        int removed = 0;
++        for (int index : new TreeSet<>(indices).descendingSet()) {
++            if (!isEnd(index) && index < points.size()) {
++                points.remove(index);
++                removed++;
++            }
++        }
++        ensureValidPathTypes();
++        return removed;
++    }
++
++    /**
++     * Adds (dx, dy) to the position of every point of the selection. The two ends do not move. Callers move from the positions
++     * the drag started with, so they build the path again from its saved form for every step and then call
++     * {@link #ensureValidPathTypes()}, which is how lazer keeps the types of the drag's start while dragging.
++     */
++    public void moveSelected(Collection<Integer> selected, double dx, double dy) {
++        for (int index : selected) {
++            if (!isEnd(index) && index < points.size()) {
++                points.get(index).x += dx;
++                points.get(index).y += dy;
++            }
++        }
++    }
++}
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/model/BookEditorTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/model/BookEditorTest.java
+index a189fce..0b09443 100644
+--- a/reflibquests/src/test/java/com/levviata/reflibquests/model/BookEditorTest.java
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/model/BookEditorTest.java
+@@ -463,17 +463,39 @@ class BookEditorTest {
+         Quest dep = ed.createQuest(chapter.id, -6.5, -1.5);
+         Quest q = ed.createQuest(chapter.id, -3, -1.5);
+         q.dependencies.add(dep.id);
++        // The four numbers of the older editor are still accepted and are read as one Bezier curve.
+         DataNode.Compound pts = DataNode.Compound.empty().with(dep.id, new DataNode.Lst(java.util.List.of(
+                 new DataNode.Dbl(-15.982142857142861), new DataNode.Dbl(-6.071428571428566),
+                 new DataNode.Dbl(10.017857142857139), new DataNode.Dbl(2.750000000000007))));
+         assertEquals(OK, ed.setBezier(q.id, pts));
+-        assertEquals(java.util.List.of(-15.982142857142861, -6.071428571428566, 10.017857142857139, 2.750000000000007), q.depControlPts.get(dep.id));
+-        assertEquals(q.depControlPts, DeepCopy.quest(q, "COPY").depControlPts, "the history copies the curve");
+-        assertEquals(q.depControlPts, ControlPoints.read(ControlPoints.write(q.depControlPts)), "the file format round-trips");
++        assertEquals(DepPath.fromLegacy(java.util.List.of(-15.982142857142861, -6.071428571428566, 10.017857142857139, 2.750000000000007)),
++                q.depPaths.get(dep.id));
++        assertEquals(true, q.depControlPts.isEmpty(), "the path editor owns every curve of the quest");
++        assertEquals(q.depPaths, DeepCopy.quest(q, "COPY").depPaths, "the history copies the curve");
+         DataNode.Compound notADependency = DataNode.Compound.empty().with("nope", pts.get(dep.id));
+         assertEquals(INVALID, ed.setBezier(q.id, notADependency));
+         assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty()));
+-        assertEquals(true, q.depControlPts.isEmpty(), "an empty set makes the lines straight again");
++        assertEquals(true, q.depPaths.isEmpty(), "an empty set makes the lines straight again");
++    }
++
++    @Test
++    void dependencyLinePathsKeepTheirTypesAndSurviveTheFileFormat() {
++        Quest dep = ed.createQuest(chapter.id, -6.5, -1.5);
++        Quest q = ed.createQuest(chapter.id, -3, -1.5);
++        q.dependencies.add(dep.id);
++        q.depControlPts.put(dep.id, java.util.List.of(1.0, 2.0, 3.0, 4.0));
++        DepPath path = new DepPath(CurveType.PERFECT, java.util.List.of(new DepPath.Pt(-5, 2.5, null),
++                new DepPath.Pt(-4, 3, CurveType.BEZIER), new DepPath.Pt(-3.5, 0.125, CurveType.BSPLINE)));
++        assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, path.toNode())));
++        assertEquals(path, q.depPaths.get(dep.id));
++        assertEquals(true, q.depControlPts.isEmpty(), "the older curve of the quest is replaced");
++        assertEquals(q.depPaths, DepPath.readAll(DepPath.writeAll(q.depPaths)), "the file format round-trips");
++        // A path with no control points is a straight line and is not stored.
++        assertEquals(OK, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, DepPath.straight().toNode())));
++        assertEquals(true, q.depPaths.isEmpty());
++        // An unknown type is refused instead of being guessed.
++        DataNode.Compound bad = DataNode.Compound.empty().with("head", "wavy").with("points", new DataNode.Lst(java.util.List.of()));
++        assertEquals(INVALID, ed.setBezier(q.id, DataNode.Compound.empty().with(dep.id, bad)));
+     }
+ 
+     @Test
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/model/SliderPathTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/model/SliderPathTest.java
+new file mode 100644
+index 0000000..8968082
+--- /dev/null
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/model/SliderPathTest.java
+@@ -0,0 +1,280 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import static org.junit.jupiter.api.Assertions.assertArrayEquals;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.List;
++import java.util.Set;
++
++import com.levviata.reflib.api.data.DataNode;
++import com.levviata.reflibquests.model.DepPath.Pt;
++
++import org.junit.jupiter.api.Test;
++
++class SliderPathTest {
++
++    private static final double PX = 1.0 / SliderPath.PIXELS_PER_UNIT;
++
++    private static SliderPath path(CurveType head, double hx, double hy, double tx, double ty, Pt... inner) {
++        return new SliderPath(new DepPath(head, List.of(inner)), hx, hy, tx, ty);
++    }
++
++    @Test
++    void aLineWithoutControlPointsIsStraight() {
++        double[][] v = path(CurveType.LINEAR, 0, 0, 4, 2).vertices();
++        assertArrayEquals(new double[] {0, 4}, v[0], 1e-9);
++        assertArrayEquals(new double[] {0, 2}, v[1], 1e-9);
++        assertTrue(DepPath.straight().isStraight());
++    }
++
++    @Test
++    void linearSegmentsGoStraightThroughEveryPoint() {
++        double[][] v = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(1, 1, null), new Pt(2, -1, null)).vertices();
++        assertArrayEquals(new double[] {0, 1, 2, 4}, v[0], 1e-9);
++        assertArrayEquals(new double[] {0, 1, -1, 0}, v[1], 1e-9);
++    }
++
++    @Test
++    void anOlderCurveBecomesOneCubicBezierThatKeepsItsShape() {
++        DepPath old = DepPath.fromLegacy(List.of(1.0, 3.0, 3.0, 3.0));
++        assertEquals(CurveType.BEZIER, old.head());
++        assertEquals(2, old.inner().size());
++
++        double[][] v = old.vertices(0, 0, 4, 0);
++        assertEquals(0, v[0][0], 1e-9);
++        assertEquals(4, v[0][v[0].length - 1], 1e-9);
++        // Every vertex lies on the cubic with the two control points, to better than half a pixel.
++        for (int i = 0; i < v[0].length; i++) {
++            double best = Double.MAX_VALUE;
++            for (int s = 0; s <= 20000; s++) {
++                double t = s / 20000.0;
++                double u = 1 - t;
++                double x = 3 * u * u * t * 1 + 3 * u * t * t * 3 + t * t * t * 4;
++                double y = 3 * u * u * t * 3 + 3 * u * t * t * 3;
++                best = Math.min(best, Math.hypot(x - v[0][i], y - v[1][i]));
++            }
++            assertTrue(best < 0.5 * PX, "vertex " + i + " is " + best + " away from the curve");
++        }
++    }
++
++    @Test
++    void aPerfectCurveOfThreePointsIsAnArcThroughThem() {
++        SliderPath p = path(CurveType.PERFECT, 0, 0, 4, 0, new Pt(2, 2, null));
++        double[][] v = p.vertices();
++        // The circle through (0,0), (2,2) and (4,0) is centred on (2,0) with radius 2.
++        for (int i = 0; i < v[0].length; i++) {
++            assertEquals(2.0, Math.hypot(v[0][i] - 2, v[1][i]), 1e-6);
++        }
++        assertEquals(0, v[0][0], 1e-6);
++        assertEquals(4, v[0][v[0].length - 1], 1e-6);
++        assertTrue(v[0].length > 3);
++    }
++
++    @Test
++    void threePointsOnALineFallBackToABezierCurve() {
++        double[][] v = path(CurveType.PERFECT, 0, 0, 4, 0, new Pt(2, 0, null)).vertices();
++        for (double y : v[1]) {
++            assertEquals(0, y, 1e-9);
++        }
++    }
++
++    @Test
++    void aPointWithATypeStartsANewSegment() {
++        // Linear to (2, 0), then a linear segment of its own to (2, 2) and (4, 2): a staircase.
++        double[][] v = path(CurveType.LINEAR, 0, 0, 4, 2, new Pt(2, 0, CurveType.LINEAR), new Pt(2, 2, null)).vertices();
++        assertArrayEquals(new double[] {0, 2, 2, 4}, v[0], 1e-9);
++        assertArrayEquals(new double[] {0, 0, 2, 2}, v[1], 1e-9);
++    }
++
++    @Test
++    void aSharpCornerIsATypedPointInsideABezierCurve() {
++        SliderPath smooth = path(CurveType.BEZIER, 0, 0, 4, 0, new Pt(2, 3, null));
++        SliderPath sharp = path(CurveType.BEZIER, 0, 0, 4, 0, new Pt(2, 3, CurveType.BEZIER));
++        double[][] s = smooth.vertices();
++        double[][] c = sharp.vertices();
++        double smoothTop = 0;
++        for (double y : s[1]) {
++            smoothTop = Math.max(smoothTop, y);
++        }
++        double sharpTop = 0;
++        for (double y : c[1]) {
++            sharpTop = Math.max(sharpTop, y);
++        }
++        assertTrue(smoothTop < 2.0, "the smooth curve is pulled toward the point but does not reach it");
++        assertEquals(3.0, sharpTop, 1e-9);
++    }
++
++    @Test
++    void aBSplineStartsAndEndsOnTheQuests() {
++        double[][] v = path(CurveType.BSPLINE, 0, 0, 5, 0, new Pt(1, 2, null), new Pt(2, -2, null), new Pt(3, 2, null), new Pt(4, -2, null))
++                .vertices();
++        assertEquals(0, v[0][0], 1e-9);
++        assertEquals(0, v[1][0], 1e-9);
++        assertEquals(5, v[0][v[0].length - 1], 1e-9);
++        assertEquals(0, v[1][v[1].length - 1], 1e-9);
++        assertTrue(v[0].length > 6);
++    }
++
++    @Test
++    void controlPointsOfAPerfectCurveBeyondThreeMakeItABezierCurve() {
++        SliderPath p = path(CurveType.PERFECT, 0, 0, 4, 0, new Pt(1, 1, null), new Pt(2, 2, null));
++        p.ensureValidPathTypes();
++        assertEquals(CurveType.BEZIER, p.type(0));
++    }
++
++    @Test
++    void makingAPointPerfectInALongSegmentSplitsOffAThreePointArc() {
++        // Five points of one B\u00e9zier segment; the second is made perfect.
++        SliderPath p = path(CurveType.BEZIER, 0, 0, 5, 0, new Pt(1, 1, null), new Pt(2, 2, null), new Pt(3, 1, null), new Pt(4, 0, null));
++        // points: 0 head, 1..4 inner, 5 tail
++        assertTrue(p.setType(Set.of(1), CurveType.PERFECT));
++        assertEquals(CurveType.BEZIER, p.type(0));
++        assertEquals(CurveType.PERFECT, p.type(1));
++        // The third point of the arc (index 3) took the type of the segment before, so the arc has exactly three points.
++        assertEquals(CurveType.BEZIER, p.type(3));
++        assertNull(p.type(2));
++        assertEquals(List.of(1, 2, 3), p.pointsInSegment(1));
++    }
++
++    @Test
++    void theFirstPointCanNotInheritButCanChangeType() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(2, 1, null));
++        assertFalse(p.setType(Set.of(0), null));
++        assertEquals(CurveType.LINEAR, p.type(0));
++        assertTrue(p.setType(Set.of(0), CurveType.BEZIER));
++        assertEquals(CurveType.BEZIER, p.type(0));
++    }
++
++    @Test
++    void theLastPointIsNotSelectableAndNothingChangesItsType() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(2, 1, null));
++        assertTrue(p.isSelectable(0));
++        assertTrue(p.isSelectable(1));
++        assertFalse(p.isSelectable(2));
++        assertFalse(p.setType(Set.of(2), CurveType.BEZIER));
++        assertNull(p.type(2));
++    }
++
++    @Test
++    void tabWalksThroughTheTypesInOrderAndWraps() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 6, 0, new Pt(1, 1, null), new Pt(2, 1, null), new Pt(3, 1, null), new Pt(4, 1, null));
++        // An inner point of a longer segment: linear -> b\u00e9zier -> perfect (splits) -> b-spline -> inherit -> linear.
++        assertTrue(p.cycleType(1, false));
++        assertEquals(CurveType.LINEAR, p.type(1));
++        assertTrue(p.cycleType(1, false));
++        assertEquals(CurveType.BEZIER, p.type(1));
++        assertTrue(p.cycleType(1, false));
++        assertEquals(CurveType.PERFECT, p.type(1));
++        assertTrue(p.cycleType(1, false));
++        assertEquals(CurveType.BSPLINE, p.type(1));
++        assertTrue(p.cycleType(1, false));
++        assertNull(p.type(1));
++        assertTrue(p.cycleType(1, false));
++        assertEquals(CurveType.LINEAR, p.type(1));
++        // Shift+Tab goes back.
++        assertTrue(p.cycleType(1, true));
++        assertNull(p.type(1));
++    }
++
++    @Test
++    void tabOnTheFirstPointSkipsInherit() {
++        SliderPath p = path(CurveType.BSPLINE, 0, 0, 4, 0, new Pt(2, 1, null));
++        assertTrue(p.cycleType(0, false));
++        assertEquals(CurveType.LINEAR, p.type(0));
++        assertTrue(p.cycleType(0, true));
++        assertEquals(CurveType.BSPLINE, p.type(0));
++    }
++
++    @Test
++    void aNewPointGoesIntoTheClosestSegmentOfTheControlPolyline() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 4, new Pt(4, 0, null));
++        // Near the second segment, from (4, 0) up to (4, 4).
++        assertEquals(2, p.insertNear(3.9, 2.1));
++        assertEquals(4, p.size());
++        assertEquals(3.9, p.x(2), 1e-9);
++        assertEquals(2.1, p.y(2), 1e-9);
++        assertNull(p.type(2));
++        // Near the first segment, from (0, 0) to (4, 0).
++        assertEquals(1, p.insertNear(1, 0.2));
++    }
++
++    @Test
++    void theEndsCanNotBeRemovedAndAPointThatGoesMergesItsSegments() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(1, 1, null), new Pt(2, 1, CurveType.BEZIER), new Pt(3, 1, null));
++        assertEquals(0, p.remove(Set.of(0, 4)));
++        assertEquals(5, p.size());
++        assertEquals(1, p.remove(Set.of(2)));
++        assertEquals(4, p.size());
++        // With the typed point gone the later points continue the first segment.
++        assertEquals(List.of(0, 1, 2, 3), p.pointsInSegment(0));
++    }
++
++    @Test
++    void removingSeveralPointsAtOnceUsesTheirOwnIndices() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 5, 0, new Pt(1, 1, null), new Pt(2, 2, null), new Pt(3, 3, null), new Pt(4, 4, null));
++        assertEquals(2, p.remove(Set.of(1, 3)));
++        assertEquals(4, p.size());
++        assertEquals(2.0, p.x(1), 1e-9);
++        assertEquals(4.0, p.x(2), 1e-9);
++    }
++
++    @Test
++    void movingASelectionKeepsTheEndsOnTheirQuests() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(1, 1, null), new Pt(2, 1, null));
++        p.moveSelected(Set.of(0, 1, 3), 0.5, -1);
++        assertEquals(0, p.x(0), 1e-9);
++        assertEquals(1.5, p.x(1), 1e-9);
++        assertEquals(0.0, p.y(1), 1e-9);
++        assertEquals(2.0, p.x(2), 1e-9);
++        assertEquals(4, p.x(3), 1e-9);
++    }
++
++    @Test
++    void theEndsFollowTheQuestsWhenTheyMove() {
++        SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(1, 1, null));
++        p.setEnds(10, 10, 20, 30);
++        assertEquals(10, p.x(0), 1e-9);
++        assertEquals(30, p.y(2), 1e-9);
++        // The saved form does not hold the ends.
++        assertEquals(1, p.toSpec().inner().size());
++    }
++
++    @Test
++    void aSavedPathReadsBackTheSame() {
++        DepPath spec = new DepPath(CurveType.PERFECT,
++                List.of(new Pt(1.5, -2.25, null), new Pt(3, 4, CurveType.BEZIER), new Pt(5.125, 0, CurveType.BSPLINE)));
++        assertEquals(spec, DepPath.fromNode(spec.toNode()));
++    }
++
++    @Test
++    void theNumbersOfTheOlderEditorAreReadAsOneBezierCurve() {
++        DataNode old = new DataNode.Lst(List.of(new DataNode.Dbl(1), new DataNode.Dbl(2), new DataNode.Dbl(3), new DataNode.Int(4)));
++        DepPath read = DepPath.fromNode(old);
++        assertNotNull(read);
++        assertEquals(new DepPath(CurveType.BEZIER, List.of(new Pt(1, 2, null), new Pt(3, 4, null))), read);
++    }
++
++    @Test
++    void badDataIsRejectedInsteadOfGuessed() {
++        assertNull(DepPath.fromNode(new DataNode.Str("x")));
++        assertNull(DepPath.fromNode(new DataNode.Lst(List.of(new DataNode.Dbl(1)))));
++        assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "wavy")));
++        assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "linear")
++                .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", 1.0))))));
++        assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "linear")
++                .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", Double.NaN).with("y", 1.0))))));
++        assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "linear")
++                .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", 1.0).with("y", 1.0).with("type", "wavy"))))));
++        assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "linear")
++                .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", 1e9).with("y", 1.0))))));
++    }
++}

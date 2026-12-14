@@ -42,6 +42,8 @@ import com.levviata.reflibquests.model.Definitions.RewardTable;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.Definitions.WeightGroup;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
+import com.levviata.reflibquests.model.CurveType;
+import com.levviata.reflibquests.model.DepPath;
 import com.levviata.reflibquests.model.DependencyFocus;
 import com.levviata.reflibquests.model.ImageDepth;
 import com.levviata.reflibquests.model.PathClip;
@@ -50,6 +52,7 @@ import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.QuestRules;
+import com.levviata.reflibquests.model.SliderPath;
 import com.levviata.reflibquests.model.QuestSearch;
 import com.levviata.reflibquests.model.TeamProgress;
 import com.levviata.reflibquests.model.TextBox;
@@ -2170,19 +2173,22 @@ final class QuestBookWidget extends Widget {
             drawResize(fr, book, v, zoom);
         }
         if (!bezierQuest.isEmpty()) {
-            if (!bezierGrabDep.isEmpty()) {
-                double[] c = bezierPts.get(bezierGrabDep);
-                if (c != null && Mouse.isButtonDown(0)) {
-                    c[bezierGrabIndex * 2] = v.worldX(lastMouseX) / GRID;
-                    c[bezierGrabIndex * 2 + 1] = v.worldY(lastMouseY) / GRID;
+            if (pathPress != null) {
+                if (Mouse.isButtonDown(0)) {
+                    if (!pathDragging && Math.abs(lastMouseX - pathPressX) + Math.abs(lastMouseY - pathPressY) >= 3) {
+                        startPathDrag();
+                    }
+                    if (pathDragging) {
+                        applyPathDrag(v);
+                    }
                 } else {
-                    bezierGrabDep = "";
+                    endPathPress();
                 }
             }
             // Quest icons are items, drawn at about z = 200; the handles go above them so none hides behind a quest.
             GlStateManager.pushMatrix();
             GlStateManager.translate(0, 0, 300);
-            drawBezierHandles(fr, book, v);
+            drawPathEditor(fr, book, v);
             GlStateManager.popMatrix();
         }
         if (showGrid) {
@@ -2446,35 +2452,42 @@ final class QuestBookWidget extends Widget {
         return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
-    private double[] controlPoints(Quest q, String depId) {
-        if (bezierQuest.equals(q.id) && bezierPts.containsKey(depId)) {
-            return bezierPts.get(depId);
-        }
-        List<Double> saved = q.depControlPts.get(depId);
-        return saved == null || saved.size() != 4 ? null : new double[] {saved.get(0), saved.get(1), saved.get(2), saved.get(3)};
-    }
+    private record PathKey(DepPath spec, double hx, double hy, double tx, double ty) {}
+
+    private final Map<PathKey, double[][]> pathCache = new java.util.HashMap<>();
 
     private void drawDependency(Quest q, String depId, double dx, double dy, double sx, double sy, ViewTransform v, double thick, int tint, double flow,
             List<PathClip.Cover> covers) {
-        double[] c = controlPoints(q, depId);
-        if (c == null) {
+        QuestBook book = ClientQuests.book();
+        Quest dep = book == null ? null : book.quest(depId);
+        SliderPath live = bezierQuest.equals(q.id) ? bezierPaths.get(depId) : null;
+        DepPath saved = live == null && dep != null ? DepPath.of(q, depId) : null;
+        if (live == null && saved == null) {
             for (PathClip.Piece piece : PathClip.outside(new double[] {dx, sx}, new double[] {dy, sy}, covers)) {
                 ladderLine(piece.xs()[0], piece.ys()[0], piece.xs()[1], piece.ys()[1], thick, tint, flow, piece.from());
             }
             return;
         }
-        int n = 40;
-        double[] xs = new double[n + 1];
-        double[] ys = new double[n + 1];
-        double c1x = v.screenX(c[0] * GRID);
-        double c1y = v.screenY(c[1] * GRID);
-        double c2x = v.screenX(c[2] * GRID);
-        double c2y = v.screenY(c[3] * GRID);
-        for (int i = 0; i <= n; i++) {
-            double t = i / (double) n;
-            double u = 1 - t;
-            xs[i] = u * u * u * dx + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * sx;
-            ys[i] = u * u * u * dy + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * sy;
+        double[][] verts;
+        if (live != null) {
+            verts = live.vertices();
+        } else {
+            PathKey key = new PathKey(saved, dep.x, dep.y, q.x, q.y);
+            verts = pathCache.get(key);
+            if (verts == null) {
+                if (pathCache.size() > 2048) {
+                    pathCache.clear();
+                }
+                verts = saved.vertices(dep.x, dep.y, q.x, q.y);
+                pathCache.put(key, verts);
+            }
+        }
+        int n = verts[0].length;
+        double[] xs = new double[n];
+        double[] ys = new double[n];
+        for (int i = 0; i < n; i++) {
+            xs[i] = v.screenX(verts[0][i] * GRID);
+            ys[i] = v.screenY(verts[1][i] * GRID);
         }
         for (PathClip.Piece piece : PathClip.outside(xs, ys, covers)) {
             ladderPath(piece.xs(), piece.ys(), piece.xs().length, thick, tint, flow, piece.from());
@@ -2536,10 +2549,25 @@ final class QuestBookWidget extends Widget {
     }
 
     private String bezierQuest = "";
-    private final Map<String, double[]> bezierPts = new java.util.LinkedHashMap<>();
+    /** The paths being edited, by dependency id. */
+    private final Map<String, SliderPath> bezierPaths = new java.util.LinkedHashMap<>();
 
-    private String bezierGrabDep = "";
-    private int bezierGrabIndex;
+    /** One control point of one of the paths being edited. */
+    private record PathPoint(String dep, int index) {}
+
+    private final java.util.Set<PathPoint> pathSelection = new java.util.LinkedHashSet<>();
+    /** The point a left press landed on; it turns into a drag once the mouse has moved a few pixels. */
+    private PathPoint pathPress;
+    private int pathPressX;
+    private int pathPressY;
+    private boolean pathDragging;
+    /** A Ctrl+click on a selected point deselects it on release, unless the press turned into a drag (as in lazer). */
+    private PathPoint pathCtrlDeselect;
+    private final Map<String, DepPath> pathDragStart = new java.util.LinkedHashMap<>();
+    private double pathDragOriginX;
+    private double pathDragOriginY;
+
+    private static final int PIECE_RADIUS = 8;
 
     private void startBezier(Quest q) {
         QuestBook book = ClientQuests.book();
@@ -2548,18 +2576,19 @@ final class QuestBookWidget extends Widget {
             return;
         }
         bezierQuest = q.id;
-        bezierPts.clear();
-        bezierGrabDep = "";
+        bezierPaths.clear();
+        pathSelection.clear();
+        pathPress = null;
+        pathDragging = false;
+        pathCtrlDeselect = null;
         selectedQuest = "";
         for (String depId : q.dependencies) {
             Quest dep = book.quest(depId);
             if (dep == null || book.chapterOf(depId) != chapter) {
                 continue;
             }
-            List<Double> saved = q.depControlPts.get(depId);
-            bezierPts.put(depId, saved != null && saved.size() == 4
-                    ? new double[] {saved.get(0), saved.get(1), saved.get(2), saved.get(3)}
-                    : new double[] {dep.x, dep.y, q.x, q.y});
+            DepPath saved = DepPath.of(q, depId);
+            bezierPaths.put(depId, new SliderPath(saved == null ? DepPath.straight() : saved, dep.x, dep.y, q.x, q.y));
         }
     }
 
@@ -2568,72 +2597,329 @@ final class QuestBookWidget extends Widget {
         Quest q = book == null ? null : book.quest(bezierQuest);
         if (accept && q != null) {
             DataNode.Compound points = DataNode.Compound.empty();
-            for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
-                Quest dep = book.quest(e.getKey());
-                double[] c = e.getValue();
-                boolean straight = dep != null && c[0] == dep.x && c[1] == dep.y && c[2] == q.x && c[3] == q.y;
-                if (straight) {
-                    continue;
+            for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+                DepPath spec = e.getValue().toSpec();
+                if (!spec.isStraight()) {
+                    points = points.with(e.getKey(), spec.toNode());
                 }
-                List<DataNode> nums = new ArrayList<>();
-                for (double d : c) {
-                    nums.add(new DataNode.Dbl(Math.round(d * 1000.0) / 1000.0));
-                }
-                points = points.with(e.getKey(), new DataNode.Lst(nums));
             }
             send("set_bezier", DataNode.Compound.empty().with("id", q.id).with("points", points));
         }
         bezierQuest = "";
-        bezierPts.clear();
-        bezierGrabDep = "";
+        bezierPaths.clear();
+        pathSelection.clear();
+        pathPress = null;
+        pathDragging = false;
+        pathCtrlDeselect = null;
     }
 
-    private Object[] handleAt(ViewTransform v, int mouseX, int mouseY) {
-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
-            double[] c = e.getValue();
-            for (int i = 1; i >= 0; i--) {
-                double hx = v.screenX(c[i * 2] * GRID);
-                double hy = v.screenY(c[i * 2 + 1] * GRID);
-                if (Math.abs(mouseX - hx) <= 8 && Math.abs(mouseY - hy) <= 8) {
-                    return new Object[] {e.getKey(), i};
+    private SliderPath pathFrom(DepPath spec, String depId) {
+        QuestBook book = ClientQuests.book();
+        Quest q = book == null ? null : book.quest(bezierQuest);
+        Quest dep = book == null ? null : book.quest(depId);
+        return q == null || dep == null ? null : new SliderPath(spec, dep.x, dep.y, q.x, q.y);
+    }
+
+    private java.util.Set<Integer> selectedIn(String dep) {
+        java.util.Set<Integer> out = new java.util.TreeSet<>();
+        for (PathPoint p : pathSelection) {
+            if (p.dep().equals(dep)) {
+                out.add(p.index());
+            }
+        }
+        return out;
+    }
+
+    /** The point under the mouse; later links and later points are on top, as they are drawn. */
+    private PathPoint pieceAt(ViewTransform v, int mouseX, int mouseY) {
+        PathPoint found = null;
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            SliderPath path = e.getValue();
+            for (int i = 0; i < path.size(); i++) {
+                if (!path.isSelectable(i)) {
+                    continue;
+                }
+                double hx = v.screenX(path.x(i) * GRID);
+                double hy = v.screenY(path.y(i) * GRID);
+                if (Math.abs(mouseX - hx) <= PIECE_RADIUS && Math.abs(mouseY - hy) <= PIECE_RADIUS) {
+                    found = new PathPoint(e.getKey(), i);
                 }
             }
         }
-        return null;
+        return found;
     }
 
-    private void drawBezierHandles(FontRenderer fr, QuestBook book, ViewTransform v) {
-        Quest q = book.quest(bezierQuest);
-        if (q == null) {
-            return;
+    /** The position of the mouse in quest units, snapped to the grid unless Shift is held (as when moving a quest). */
+    private double[] mouseUnits(ViewTransform v) {
+        double mx = v.worldX(lastMouseX) / GRID;
+        double my = v.worldY(lastMouseY) / GRID;
+        if (!GuiScreen.isShiftKeyDown()) {
+            mx = snapUnits(mx);
+            my = snapUnits(my);
         }
-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
-            Quest dep = book.quest(e.getKey());
-            if (dep == null) {
+        return new double[] {mx, my};
+    }
+
+    /** Ctrl+click and "Add Control Point": a new point in the closest segment of the closest line. Returns null when there is no line. */
+    private PathPoint insertPathPoint(double x, double y) {
+        String best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            double d = e.getValue().distanceTo(x, y);
+            if (d < bestDistance) {
+                bestDistance = d;
+                best = e.getKey();
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        return new PathPoint(best, bezierPaths.get(best).insertNear(x, y));
+    }
+
+    private void beginPathPress(PathPoint point, int mouseX, int mouseY) {
+        pathPress = point;
+        pathPressX = mouseX;
+        pathPressY = mouseY;
+        pathDragging = false;
+    }
+
+    private void startPathDrag() {
+        pathDragging = true;
+        pathCtrlDeselect = null;
+        pathDragStart.clear();
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            pathDragStart.put(e.getKey(), e.getValue().toSpec());
+        }
+        SliderPath grabbed = bezierPaths.get(pathPress.dep());
+        pathDragOriginX = grabbed.x(pathPress.index());
+        pathDragOriginY = grabbed.y(pathPress.index());
+    }
+
+    /**
+     * Moves the selected points so that the grabbed one is under the mouse. Every path is built again from the state the drag
+     * started with, which is how lazer keeps the types of the drag's start while dragging.
+     */
+    private void applyPathDrag(ViewTransform v) {
+        double[] m = mouseUnits(v);
+        double dx = m[0] - pathDragOriginX;
+        double dy = m[1] - pathDragOriginY;
+        for (Map.Entry<String, DepPath> e : pathDragStart.entrySet()) {
+            SliderPath fresh = pathFrom(e.getValue(), e.getKey());
+            if (fresh == null) {
                 continue;
             }
-            double[] c = e.getValue();
-            double[][] anchors = {{dep.x, dep.y}, {q.x, q.y}};
-            for (int i = 0; i < 2; i++) {
-                double ax = v.screenX(anchors[i][0] * GRID);
-                double ay = v.screenY(anchors[i][1] * GRID);
-                double hx = v.screenX(c[i * 2] * GRID);
-                double hy = v.screenY(c[i * 2 + 1] * GRID);
-                lineBetween(ax, ay, hx, hy, 0xAA7678B8);
-            }
+            fresh.moveSelected(selectedIn(e.getKey()), dx, dy);
+            fresh.ensureValidPathTypes();
+            bezierPaths.put(e.getKey(), fresh);
         }
-        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
-            double[] c = e.getValue();
-            for (int i = 0; i < 2; i++) {
-                double hx = v.screenX(c[i * 2] * GRID);
-                double hy = v.screenY(c[i * 2 + 1] * GRID);
-                if (!Ui.icon(Ui.LIBRARY, "textures/icons/marker.png", hx - 8, hy - 8, 16, 16, 0xFFFFFFFF)) {
-                    rect((int) hx - 3, (int) hy - 3, 7, 7, 0xFF66CCFF);
+    }
+
+    private void endPathPress() {
+        if (!pathDragging && pathCtrlDeselect != null) {
+            pathSelection.remove(pathCtrlDeselect);
+        }
+        pathPress = null;
+        pathDragging = false;
+        pathCtrlDeselect = null;
+    }
+
+    private void pathMousePressed(ViewTransform v, int mouseX, int mouseY, int button) {
+        PathPoint hit = pieceAt(v, mouseX, mouseY);
+        boolean ctrl = GuiScreen.isCtrlKeyDown();
+        if (button == 1) {
+            if (hit != null) {
+                if (!pathSelection.contains(hit)) {
+                    pathSelection.clear();
+                    pathSelection.add(hit);
                 }
+                openMenu(mouseX, mouseY, pathPointMenu());
+            } else {
+                final double[] at = mouseUnits(v);
+                openMenu(mouseX, mouseY, new MenuItem("Add Control Point", "Ctrl+Click", "", false, () -> {
+                    PathPoint added = insertPathPoint(at[0], at[1]);
+                    if (added != null) {
+                        pathSelection.clear();
+                        pathSelection.add(added);
+                    }
+                }));
+            }
+            return;
+        }
+        if (button != 0) {
+            return;
+        }
+        if (hit != null) {
+            if (ctrl && pathSelection.contains(hit)) {
+                pathCtrlDeselect = hit;
+            } else if (ctrl) {
+                pathSelection.add(hit);
+            } else {
+                pathSelection.clear();
+                pathSelection.add(hit);
+            }
+            beginPathPress(hit, mouseX, mouseY);
+        } else if (ctrl) {
+            double[] at = mouseUnits(v);
+            PathPoint added = insertPathPoint(at[0], at[1]);
+            if (added != null) {
+                pathSelection.clear();
+                pathSelection.add(added);
+                beginPathPress(added, mouseX, mouseY);
+            }
+        } else {
+            pathSelection.clear();
+        }
+    }
+
+    private MenuItem[] pathPointMenu() {
+        List<MenuItem> items = new ArrayList<>();
+        int count = pathSelection.size();
+        items.add(new MenuItem(count > 1 ? count + " Control Points" : "Control Point", "", "", false, null));
+        boolean headSelected = false;
+        boolean removable = false;
+        for (PathPoint p : pathSelection) {
+            SliderPath path = bezierPaths.get(p.dep());
+            headSelected |= p.index() == 0;
+            removable |= path != null && !path.isEnd(p.index());
+        }
+        CurveType[] types = SliderPath.EDITOR_TYPES;
+        for (int i = 0; i < types.length; i++) {
+            final CurveType type = types[i];
+            if (type == null && headSelected) {
+                continue;
+            }
+            boolean all = true;
+            for (PathPoint p : pathSelection) {
+                SliderPath path = bezierPaths.get(p.dep());
+                all &= path != null && path.type(p.index()) == type;
+            }
+            MenuItem item = new MenuItem((all ? "> " : "") + (type == null ? "Inherit" : type.label()), "Alt+" + (i + 1), "", false,
+                    () -> setSelectedPointType(type));
+            items.add(type == null ? item.withSeparator() : item);
+        }
+        if (removable) {
+            items.add(new MenuItem(count > 1 ? "Delete Control Points" : "Delete Control Point", "Del", "", false, this::deleteSelectedPoints).withSeparator());
+        }
+        return items.toArray(new MenuItem[0]);
+    }
+
+    private void setSelectedPointType(CurveType type) {
+        if (type == null && selectedHead()) {
+            return;
+        }
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            e.getValue().setType(selectedIn(e.getKey()), type);
+        }
+    }
+
+    private boolean selectedHead() {
+        for (PathPoint p : pathSelection) {
+            if (p.index() == 0) {
+                return true;
             }
         }
-        String hint = "B\u00e9zier Editing | [Enter] Accept | [Esc] Cancel";
+        return false;
+    }
+
+    private void deleteSelectedPoints() {
+        boolean any = false;
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            any |= e.getValue().remove(selectedIn(e.getKey())) > 0;
+        }
+        if (any) {
+            // The indices of the points that are left have moved, so nothing stays selected (as in lazer).
+            pathSelection.clear();
+        }
+    }
+
+    private void cycleSelectedPointType(boolean backwards) {
+        if (pathSelection.size() != 1) {
+            return;
+        }
+        PathPoint only = pathSelection.iterator().next();
+        SliderPath path = bezierPaths.get(only.dep());
+        if (path != null) {
+            path.cycleType(only.index(), backwards);
+        }
+    }
+
+    /** Handles the keys of the line editor; returns whether the key was one of them. */
+    private boolean pathKey(int keyCode) {
+        if (keyCode == Keyboard.KEY_DELETE) {
+            deleteSelectedPoints();
+            return true;
+        }
+        if (keyCode == Keyboard.KEY_TAB) {
+            cycleSelectedPointType(GuiScreen.isShiftKeyDown());
+            return true;
+        }
+        if (GuiScreen.isAltKeyDown() && keyCode >= Keyboard.KEY_1 && keyCode <= Keyboard.KEY_5) {
+            setSelectedPointType(SliderPath.EDITOR_TYPES[keyCode - Keyboard.KEY_1]);
+            return true;
+        }
+        return false;
+    }
+
+    /** The colours lazer gives its control points: yellow for one that inherits, red for linear and B\u00e9zier, purple for perfect, pink for B-spline. */
+    private static int pieceColour(CurveType type) {
+        if (type == null) {
+            return 0xFFFFCC22;
+        }
+        switch (type) {
+            case PERFECT:
+                return 0xFF6644CC;
+            case BSPLINE:
+                return 0xFFFF99CC;
+            default:
+                return 0xFFED1121;
+        }
+    }
+
+    /** Lazer's {@code Lighten(1)}: the colour times two, to white at most. */
+    private static int lighten(int argb) {
+        int r = Math.min(255, (argb >> 16 & 255) * 2);
+        int g = Math.min(255, (argb >> 8 & 255) * 2);
+        int b = Math.min(255, (argb & 255) * 2);
+        return 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
+    private void drawPathEditor(FontRenderer fr, QuestBook book, ViewTransform v) {
+        for (SliderPath path : bezierPaths.values()) {
+            for (int i = 0; i + 1 < path.size(); i++) {
+                lineBetween(v.screenX(path.x(i) * GRID), v.screenY(path.y(i) * GRID),
+                        v.screenX(path.x(i + 1) * GRID), v.screenY(path.y(i + 1) * GRID), 0xAAFFFFFF);
+            }
+        }
+        PathPoint hover = menu.isEmpty() ? pieceAt(v, lastMouseX, lastMouseY) : null;
+        for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
+            SliderPath path = e.getValue();
+            for (int i = 0; i < path.size(); i++) {
+                if (!path.isSelectable(i)) {
+                    continue;
+                }
+                PathPoint point = new PathPoint(e.getKey(), i);
+                boolean selected = pathSelection.contains(point);
+                boolean hovered = point.equals(hover);
+                int hx = (int) v.screenX(path.x(i) * GRID);
+                int hy = (int) v.screenY(path.y(i) * GRID);
+                int colour = pieceColour(path.type(i));
+                if (selected) {
+                    rect(hx - 7, hy - 7, 15, 15, 0xFFFFFFFF);
+                }
+                rect(hx - 5, hy - 5, 11, 11, 0xFF000000);
+                rect(hx - 4, hy - 4, 9, 9, selected || hovered ? lighten(colour) : colour);
+            }
+        }
+        if (hover != null) {
+            SliderPath path = bezierPaths.get(hover.dep());
+            String label = path.type(hover.index()) == null ? "Inherit" : path.type(hover.index()).label();
+            fr.drawStringWithShadow(label, (int) v.screenX(path.x(hover.index()) * GRID) + 10, (int) v.screenY(path.y(hover.index()) * GRID) - 4, 0xFFFFFF);
+        }
+        String hint = "Line Editing | [Enter] Accept | [Esc] Cancel";
         fr.drawStringWithShadow(hint, bounds.x() + bounds.width() - fr.getStringWidth(hint) - 34, bounds.y() + 6, 0xFFFFFF);
+        String keys = "Ctrl+Click: add / select | Right-click: menu | Del: remove | Tab, Alt+1-5: type | Shift: no snap";
+        fr.drawStringWithShadow(keys, bounds.x() + bounds.width() - fr.getStringWidth(keys) - 34, bounds.y() + 18, 0xFFFFFF);
     }
 
     private static void lineBetween(double x1, double y1, double x2, double y2, int argb) {
@@ -5281,7 +5567,7 @@ final class QuestBookWidget extends Widget {
         if (hasDeps) {
             items.add(new MenuItem("Edit B\u00e9zier Control Points", "", "lib:star", false, () -> startBezier(target)));
         }
-        if (!target.depControlPts.isEmpty()) {
+        if (!target.depControlPts.isEmpty() || !target.depPaths.isEmpty()) {
             items.add(new MenuItem("Clear B\u00e9zier Control Points", "", "", false,
                     () -> send("set_bezier", DataNode.Compound.empty().with("id", target.id).with("points", DataNode.Compound.empty()))));
         }
@@ -5923,6 +6209,7 @@ final class QuestBookWidget extends Widget {
             copy.size = own > 0 ? own : orig.size;
             copy.dependencies.clear();
             copy.depControlPts = new java.util.LinkedHashMap<>();
+            copy.depPaths = new java.util.LinkedHashMap<>();
             linkNodes.add(copy);
             linkIds.put(copy, l.id());
         }
@@ -6013,15 +6300,11 @@ final class QuestBookWidget extends Widget {
             }
             return true;
         }
-        if (!bezierQuest.isEmpty()) {
+        if (!bezierQuest.isEmpty() && menu.isEmpty()) {
             QuestBook bk = ClientQuests.book();
             Chapter ch = bk == null ? null : currentChapter(bk);
-            if (button == 0 && ch != null) {
-                Object[] h = handleAt(viewFor(ch, mapRect()), mouseX, mouseY);
-                if (h != null) {
-                    bezierGrabDep = (String) h[0];
-                    bezierGrabIndex = (Integer) h[1];
-                }
+            if (ch != null) {
+                pathMousePressed(viewFor(ch, mapRect()), mouseX, mouseY, button);
             }
             return true;
         }
@@ -6371,7 +6654,7 @@ final class QuestBookWidget extends Widget {
             return true;
         }
         if (!bezierQuest.isEmpty()) {
-            bezierGrabDep = "";
+            endPathPress();
             return true;
         }
         if (!pressedOnMap || button != 0) {
@@ -6908,6 +7191,8 @@ final class QuestBookWidget extends Widget {
                 endBezier(true);
             } else if (keyCode == Keyboard.KEY_ESCAPE) {
                 endBezier(false);
+            } else {
+                pathKey(keyCode);
             }
             return true;
         }
