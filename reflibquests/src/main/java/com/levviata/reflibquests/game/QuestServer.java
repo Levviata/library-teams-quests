@@ -204,6 +204,7 @@ public final class QuestServer {
             ReflibQuestsMod.LOGGER.warn("... and {} more problems", r.problems().size() - 20);
         }
         migrateFilters();
+        tracker.reloadCadence();
         tracker.rebuild();
         findInertTasks();
         bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));

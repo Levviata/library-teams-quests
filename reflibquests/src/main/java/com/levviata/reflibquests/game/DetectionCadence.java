@@ -17,7 +17,7 @@ import java.util.Properties;
 /**
  * How often the server polls each kind of task that has no event to hook into, in ticks.
  * Every other task kind (item, custom) follows the book's Item Check Delay.
- * The values live in {@code config/reflibquests/detection_cadence.properties} and are read again on every reload.
+ * The values live in {@code config/reflibquests/detection_cadence.properties} and are read again when the book is loaded or reloaded.
  */
 public final class DetectionCadence {
 

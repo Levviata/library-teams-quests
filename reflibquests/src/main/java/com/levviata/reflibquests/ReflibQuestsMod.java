@@ -50,7 +50,6 @@ public class ReflibQuestsMod {
         net.minecraftforge.oredict.OreDictionary.registerOre("book", net.minecraft.init.Items.BOOK);
         com.levviata.reflib.api.assets.SuppliedAssets.declareOptional(ID, "FTB Quests 1.20 or newer (art for the quest map)",
                 "https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge", "ftbquests");
-        com.levviata.reflibquests.game.Permissions.register();
         com.levviata.reflibquests.net.QuestNet.init();
         com.levviata.reflibquests.game.FishingStats.init();
         MinecraftForge.EVENT_BUS.register(this);
@@ -58,6 +57,12 @@ public class ReflibQuestsMod {
             com.levviata.reflibquests.client.ClientBootstrap.init();
         }
         LOGGER.info("Reflib Quests {} loaded", VERSION);
+    }
+
+    /** Permission nodes can only be declared once Forge has left pre-init. */
+    @Mod.EventHandler
+    public void init(net.minecraftforge.fml.common.event.FMLInitializationEvent event) {
+        com.levviata.reflibquests.game.Permissions.register();
     }
 
     @Mod.EventHandler

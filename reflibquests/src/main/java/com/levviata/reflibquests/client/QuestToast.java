@@ -64,9 +64,19 @@ final class QuestToast implements IToast {
     @Override
     public Visibility draw(GuiToast gui, long delta) {
         if (blocked) {
-            drawFrame(gui, 32);
-            drawNoSign(17, 16, 8);
-            Ui.drawText(gui.getMinecraft().fontRenderer, subtitle, 32, 12, 0xFFFFFF55, 124);
+            net.minecraft.client.gui.FontRenderer bfr = gui.getMinecraft().fontRenderer;
+            java.util.List<String> blockedLines = bfr.listFormattedStringToWidth(subtitle, 124);
+            if (blockedLines.size() > 6) {
+                blockedLines = blockedLines.subList(0, 6);
+            }
+            int bh = Math.max(32, blockedLines.size() * 10 + 12);
+            drawFrame(gui, bh);
+            drawNoSign(17, bh / 2, 8);
+            int by = (bh - blockedLines.size() * 10 + 1) / 2;
+            for (String line : blockedLines) {
+                bfr.drawStringWithShadow(line, 32, by, 0xFFFFFF55);
+                by += 10;
+            }
             return delta >= SHOW_MS ? Visibility.HIDE : Visibility.SHOW;
         }
         if (info) {

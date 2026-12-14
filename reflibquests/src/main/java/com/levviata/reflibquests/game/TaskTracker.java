@@ -46,8 +46,12 @@ public final class TaskTracker {
         this.quests = quests;
     }
 
-    void rebuild() {
+    /** Reads detection_cadence.properties again. Called when the book is loaded or reloaded, not on every edit. */
+    void reloadCadence() {
         cadence = DetectionCadence.load(quests.configDir());
+    }
+
+    void rebuild() {
         entries.clear();
         observations.clear();
         pendingLook.clear();

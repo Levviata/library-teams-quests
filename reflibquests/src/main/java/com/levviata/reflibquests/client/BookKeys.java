@@ -65,7 +65,7 @@ final class BookKeys {
      * dependencies). A binding that has a modifier needs it held.
      */
     static boolean pressed(KeyBinding b, int keyCode) {
-        if (keyCode != b.getKeyCode() || !b.getKeyConflictContext().isActive()) {
+        if (keyCode == Keyboard.KEY_NONE || keyCode != b.getKeyCode() || !b.getKeyConflictContext().isActive()) {
             return false;
         }
         KeyModifier m = b.getKeyModifier();
