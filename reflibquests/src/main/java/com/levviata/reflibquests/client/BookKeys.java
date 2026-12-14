@@ -6,6 +6,7 @@
 package com.levviata.reflibquests.client;
 
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraftforge.client.settings.KeyConflictContext;
 import net.minecraftforge.client.settings.KeyModifier;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
@@ -13,6 +14,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 /**
  * The quest book's own keys, listed in Minecraft's Controls screen so players can move them. The defaults are the
@@ -24,39 +26,45 @@ final class BookKeys {
 
     private static final String CATEGORY = "Reflib Quests Book";
 
-    static final KeyBinding SEARCH = key("Search", Keyboard.KEY_F, KeyModifier.CONTROL);
-    static final KeyBinding PREFERENCES = key("Player Preferences", Keyboard.KEY_P, KeyModifier.CONTROL);
-    static final KeyBinding RECENTER = key("Recenter Chapter", Keyboard.KEY_SPACE, KeyModifier.NONE);
-    static final KeyBinding ZOOM_IN = key("Zoom In", Keyboard.KEY_EQUALS, KeyModifier.NONE);
-    static final KeyBinding ZOOM_OUT = key("Zoom Out", Keyboard.KEY_MINUS, KeyModifier.NONE);
-    static final KeyBinding ZOOM_RESET = key("Reset Zoom", Keyboard.KEY_0, KeyModifier.NONE);
-    static final KeyBinding EXTENDED_INFO = key("Extended Info (hold)", Keyboard.KEY_F1, KeyModifier.NONE);
-    static final KeyBinding NEXT_CHAPTER = key("Next Chapter", Keyboard.KEY_TAB, KeyModifier.NONE);
-    static final KeyBinding PREVIOUS_CHAPTER = key("Previous Chapter", Keyboard.KEY_TAB, KeyModifier.SHIFT);
-    static final KeyBinding SELECT_ALL = key("Select All", Keyboard.KEY_A, KeyModifier.CONTROL);
-    static final KeyBinding SELECT_NONE = key("Select None", Keyboard.KEY_D, KeyModifier.CONTROL);
-    static final KeyBinding COPY = key("Copy", Keyboard.KEY_C, KeyModifier.CONTROL);
-    static final KeyBinding PASTE = key("Paste", Keyboard.KEY_V, KeyModifier.CONTROL);
-    static final KeyBinding TOGGLE_CROSSHAIRS = key("Toggle Crosshairs", Keyboard.KEY_R, KeyModifier.CONTROL);
-    static final KeyBinding DELETE = key("Delete Selected", Keyboard.KEY_DELETE, KeyModifier.NONE);
+    static final KeyBinding SEARCH = key("search", Keyboard.KEY_F, KeyModifier.CONTROL);
+    static final KeyBinding PREFERENCES = key("preferences", Keyboard.KEY_P, KeyModifier.CONTROL);
+    static final KeyBinding RECENTER = key("recenter", Keyboard.KEY_SPACE, KeyModifier.NONE);
+    static final KeyBinding ZOOM_IN = key("zoom_in", Keyboard.KEY_EQUALS, KeyModifier.NONE);
+    static final KeyBinding ZOOM_OUT = key("zoom_out", Keyboard.KEY_MINUS, KeyModifier.NONE);
+    static final KeyBinding ZOOM_RESET = key("zoom_reset", Keyboard.KEY_0, KeyModifier.NONE);
+    static final KeyBinding EXTENDED_INFO = key("extended_info", Keyboard.KEY_F1, KeyModifier.NONE);
+    static final KeyBinding NEXT_CHAPTER = key("next_chapter", Keyboard.KEY_TAB, KeyModifier.NONE);
+    static final KeyBinding PREVIOUS_CHAPTER = key("previous_chapter", Keyboard.KEY_TAB, KeyModifier.SHIFT);
+    static final KeyBinding SELECT_ALL = key("select_all", Keyboard.KEY_A, KeyModifier.CONTROL);
+    static final KeyBinding SELECT_NONE = key("select_none", Keyboard.KEY_D, KeyModifier.CONTROL);
+    static final KeyBinding COPY = key("copy", Keyboard.KEY_C, KeyModifier.CONTROL);
+    static final KeyBinding PASTE = key("paste", Keyboard.KEY_V, KeyModifier.CONTROL);
+    static final KeyBinding TOGGLE_CROSSHAIRS = key("toggle_crosshairs", Keyboard.KEY_R, KeyModifier.CONTROL);
+    static final KeyBinding DELETE = key("delete", Keyboard.KEY_DELETE, KeyModifier.NONE);
 
     private BookKeys() {}
 
-    private static KeyBinding key(String name, int code, KeyModifier modifier) {
-        return new KeyBinding(name, KeyConflictContext.GUI, modifier, code, CATEGORY);
+    /** Minecraft stores and looks up bindings by name, so each one carries the mod's prefix; the lang file names it. */
+    private static KeyBinding key(String id, int code, KeyModifier modifier) {
+        return new KeyBinding("reflibquests.key." + id, KeyConflictContext.GUI, modifier, code, CATEGORY);
     }
 
     static void register() {
-        for (KeyBinding k : new KeyBinding[] {SEARCH, PREFERENCES, RECENTER, ZOOM_IN, ZOOM_OUT, ZOOM_RESET, EXTENDED_INFO,
-                NEXT_CHAPTER, PREVIOUS_CHAPTER, SELECT_ALL, SELECT_NONE, COPY, PASTE, TOGGLE_CROSSHAIRS, DELETE}) {
+        for (KeyBinding k : all()) {
             ClientRegistry.registerKeyBinding(k);
         }
+    }
+
+    private static KeyBinding[] all() {
+        return new KeyBinding[] {SEARCH, PREFERENCES, RECENTER, ZOOM_IN, ZOOM_OUT, ZOOM_RESET, EXTENDED_INFO,
+                NEXT_CHAPTER, PREVIOUS_CHAPTER, SELECT_ALL, SELECT_NONE, COPY, PASTE, TOGGLE_CROSSHAIRS, DELETE};
     }
 
     /** Whether a key that is held down right now, such as the extended info key. */
     static boolean held(KeyBinding k) {
         int code = k.getKeyCode();
-        return code > 0 && Keyboard.isKeyDown(code);
+        // Mouse buttons are bound as negative codes, button - 100.
+        return code < 0 ? Mouse.isButtonDown(code + 100) : code != Keyboard.KEY_NONE && Keyboard.isKeyDown(code);
     }
 
     /**
@@ -70,6 +78,22 @@ final class BookKeys {
         }
         KeyModifier m = b.getKeyModifier();
         return m == KeyModifier.NONE || m.isActive(b.getKeyConflictContext());
+    }
+
+    /** Whether any book key is bound to this mouse code. */
+    static boolean boundToMouse(int mouseCode) {
+        for (KeyBinding k : all()) {
+            if (k.getKeyCode() == mouseCode) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether this key press writes a character, so a text field being typed into keeps it. */
+    static boolean typesText(KeyBinding b, char typed) {
+        KeyModifier m = b.getKeyModifier();
+        return m != KeyModifier.CONTROL && m != KeyModifier.ALT && ChatAllowedCharacters.isAllowedCharacter(typed);
     }
 
     /** The binding as the key reference shows it, for example {@code CTRL + F}, {@code Tab} or {@code Unbound}. */

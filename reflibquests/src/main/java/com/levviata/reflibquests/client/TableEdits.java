@@ -45,8 +45,33 @@ final class TableEdits {
 
     private TableEdits() {}
 
+    /** The queue file of the world or server being played, so edits made in one are never sent to another. */
+    private static Path pendingFile;
+
     private static Path file() {
-        return new File(Minecraft.getMinecraft().gameDir, "config/reflibquests/pending_table_edits.snbt").toPath();
+        if (pendingFile == null) {
+            Minecraft mc = Minecraft.getMinecraft();
+            String world = "unknown";
+            if (mc.isIntegratedServerRunning() && mc.getIntegratedServer() != null) {
+                world = "world_" + mc.getIntegratedServer().getFolderName();
+            } else if (mc.getCurrentServerData() != null) {
+                world = "server_" + mc.getCurrentServerData().serverIP.toLowerCase(java.util.Locale.ROOT);
+            }
+            // The hash keeps names apart that only differ in characters a file name cannot hold.
+            String name = world.replaceAll("[^A-Za-z0-9._-]", "_") + "-" + Integer.toHexString(world.hashCode()) + ".snbt";
+            pendingFile = new File(mc.gameDir, "config/reflibquests/pending_edits/" + name).toPath();
+        }
+        return pendingFile;
+    }
+
+    /** Forgets everything that belongs to the world just left. Unsent edits stay in that world's file. */
+    private static void leaveWorld() {
+        PENDING.clear();
+        pendingFile = null;
+        fileChecked = false;
+        // A reward table screen dropped by a disconnect never accepts or cancels its session.
+        holds = 0;
+        active = null;
     }
 
     static void send(String op, DataNode.Compound args) {
@@ -326,13 +351,13 @@ final class TableEdits {
 
     static void tick() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (!fileChecked && mc.world != null && ClientQuests.ready()) {
+        if (mc.world == null) {
+            leaveWorld();
+            return;
+        }
+        if (!fileChecked && ClientQuests.ready()) {
             fileChecked = true;
             loadFile();
-        }
-        if (mc.world == null) {
-            fileChecked = false;
-            return;
         }
         if (PENDING.isEmpty()) {
             return;
@@ -358,6 +383,11 @@ final class TableEdits {
     }
 
     private static void loadFile() {
+        File shared = new File(Minecraft.getMinecraft().gameDir, "config/reflibquests/pending_table_edits.snbt");
+        if (shared.isFile()) {
+            // Written before the queue was kept per world; which world it belongs to is unknown.
+            ReflibQuestsMod.LOGGER.warn("Unsent quest edits in {} are not sent, because the file does not say which world they are for.", shared);
+        }
         try {
             if (!file().toFile().isFile()) {
                 return;
@@ -372,7 +402,7 @@ final class TableEdits {
             found.addAll(PENDING);
             PENDING.clear();
             PENDING.addAll(found);
-            ReflibQuestsMod.LOGGER.info("Found {} quest edit(s) that were not sent last time; sending them now.", found.size());
+            ReflibQuestsMod.LOGGER.info("Found {} quest edit(s) that were not sent last time; they are sent while edit mode is on.", found.size());
         } catch (IOException | RuntimeException ex) {
             ReflibQuestsMod.LOGGER.warn("Cannot read the pending quest edits: {}", ex.getMessage());
         }

@@ -1651,10 +1651,15 @@ final class QuestBookWidget extends Widget {
             Gui.drawScaledCustomSizeModalRect(prefs.x() + 2, prefs.y() + 2, 8, 8, 8, 8, 16, 16, 64, 64);
             Gui.drawScaledCustomSizeModalRect(prefs.x() + 2, prefs.y() + 2, 40, 8, 8, 8, 16, 16, 64, 64);
         }
-        hits.add(new Hit(prefs, () -> mc().displayGuiScreen(new PreferencesScreen(mc().currentScreen)), "Player Preferences\n\u00a77[Ctrl + P]"));
+        hits.add(new Hit(prefs, () -> mc().displayGuiScreen(new PreferencesScreen(mc().currentScreen)), BookKeys.PREFERENCES.getKeyCode() == Keyboard.KEY_NONE ? "Player Preferences"
+                : "Player Preferences\n\u00a77[" + BookKeys.label(BookKeys.PREFERENCES) + "]"));
         if (ClientQuests.canEdit()) {
             iconButton(x, by - 22, ClientQuests.editing() ? "editor" : "editor_white", "E", "Editing Mode for '" + (mc().player == null ? "" : mc().player.getName()) + "' " + (ClientQuests.editing() ? "Enabled" : "Disabled"), () -> {
                 boolean turnOn = !ClientQuests.editing();
+                if (!turnOn) {
+                    // Queued edits can only be sent while edit mode is still on.
+                    TableEdits.flush();
+                }
                 ClientQuests.onPerms(true, turnOn);
                 QuestNet.edit("edit_mode", DataNode.Compound.empty().with("enabled", turnOn));
                 linkFrom = "";
@@ -6281,6 +6286,10 @@ final class QuestBookWidget extends Widget {
         if (tableFocus.press(mouseX, mouseY, button)) {
             return true;
         }
+        // A book key bound to a mouse button. Left and right stay with the book, or it could not be clicked any more.
+        if (button >= 2 && inlineKind.isEmpty() && BookKeys.boundToMouse(button - 100) && onKey((char) 0, button - 100)) {
+            return true;
+        }
         if (!imgMode.isEmpty()) {
             QuestBook ib = ClientQuests.book();
             Chapter ic = ib == null ? null : currentChapter(ib);
@@ -7308,11 +7317,11 @@ final class QuestBookWidget extends Widget {
                 }
             }
         }
-        if (BookKeys.pressed(BookKeys.PREFERENCES, keyCode)) {
+        if (BookKeys.pressed(BookKeys.PREFERENCES, keyCode) && !(searching && BookKeys.typesText(BookKeys.PREFERENCES, typed))) {
             mc().displayGuiScreen(new PreferencesScreen(mc().currentScreen));
             return true;
         }
-        if (BookKeys.pressed(BookKeys.SEARCH, keyCode)) {
+        if (BookKeys.pressed(BookKeys.SEARCH, keyCode) && !(searching && BookKeys.typesText(BookKeys.SEARCH, typed))) {
             toggleSearch();
             return true;
         }

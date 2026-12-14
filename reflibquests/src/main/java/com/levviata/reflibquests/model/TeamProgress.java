@@ -63,6 +63,11 @@ public final class TeamProgress {
         return started.containsKey(questId);
     }
 
+    /** The ids of the completed quests, read only. */
+    public java.util.Set<String> completedQuests() {
+        return java.util.Collections.unmodifiableSet(completed.keySet());
+    }
+
     public boolean isCompleted(String questId) {
         return completed.containsKey(questId);
     }

@@ -223,17 +223,37 @@ public final class QuestServer {
         QuestNet.sendProgress(player, Gz.pack(ProgressCodec.write(progressOf(player))));
         QuestNet.sendPins(player, pins.pinsOf(player.getUniqueID()));
         sendEmergency(player);
-        if (!canEdit(player) && storedEditMode(player)) {
-            // The permission was taken away while the player was in edit mode.
-            storeEditMode(player, false);
-        }
-        QuestNet.sendPerms(player, canEdit(player), isEditing(player));
+        sendPerms(player);
         sendHistory(player);
     }
 
     /** Whether the player has the permission to edit. Editing itself also needs {@link #isEditing}. */
     public boolean canEdit(EntityPlayerMP player) {
         return Permissions.isEditor(player);
+    }
+
+    /** The permission each player's client was last told about. */
+    private final java.util.Map<java.util.UUID, Boolean> sentPermission = new java.util.HashMap<>();
+
+    private void sendPerms(EntityPlayerMP player) {
+        boolean allowed = canEdit(player);
+        if (!allowed && storedEditMode(player)) {
+            // The permission was taken away while the player was in edit mode.
+            storeEditMode(player, false);
+        }
+        sentPermission.put(player.getUniqueID(), allowed);
+        QuestNet.sendPerms(player, allowed, isEditing(player));
+    }
+
+    /** Op, deop and permission mods fire no event, so the permission is compared with what the client was told. */
+    private void checkPermissions() {
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            Boolean told = sentPermission.get(player.getUniqueID());
+            if (told != null && told != canEdit(player)) {
+                sendPerms(player);
+                sendHistory(player);
+            }
+        }
     }
 
     private static final String EDIT_MODE_TAG = "reflibquests_editing_mode";
@@ -256,9 +276,8 @@ public final class QuestServer {
 
     /** Turns the player's edit mode on or off (it stays across relogs) and tells their client. */
     public void setEditing(EntityPlayerMP player, boolean on) {
-        boolean allowed = canEdit(player);
-        storeEditMode(player, on && allowed);
-        QuestNet.sendPerms(player, allowed, isEditing(player));
+        storeEditMode(player, on && canEdit(player));
+        sendPerms(player);
     }
 
     /** Sends the advancement list the editor's selectors show. */
@@ -271,6 +290,7 @@ public final class QuestServer {
     public void handleEdit(EntityPlayerMP player, String op, String argsText) {
         if (!canEdit(player)) {
             player.sendMessage(new TextComponentString("[Quests] You need permission level 2 or the reflibquests.editor permission to edit quests."));
+            sendPerms(player);
             return;
         }
         if (exporter != null) {
@@ -1332,6 +1352,7 @@ public final class QuestServer {
             saveDirty();
         }
         if (serverTick % 20 == 0) {
+            checkPermissions();
             long now = System.currentTimeMillis();
             for (TeamProgress team : new ArrayList<>(teams.values())) {
                 apply(team, engine.tickRepeats(team, now));

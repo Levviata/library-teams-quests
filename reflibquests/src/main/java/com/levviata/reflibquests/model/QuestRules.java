@@ -102,6 +102,21 @@ public final class QuestRules {
         return q.canRepeat.resolve(c != null && c.defaultRepeatable);
     }
 
+    /**
+     * How many quests other than {@code q} that depend on {@code dep} the team has completed. It walks the completed
+     * quests, not the whole book, because tasks that are polled every few ticks come through here.
+     */
+    private static int dependentsDone(QuestBook book, TeamProgress p, Quest q, Quest dep) {
+        int done = 0;
+        for (String id : p.completedQuests()) {
+            Quest other = book.quest(id);
+            if (other != null && other != q && other.dependencies.contains(dep.id)) {
+                done++;
+            }
+        }
+        return done;
+    }
+
     public static boolean excluded(QuestBook book, TeamProgress p, Quest q) {
         if (p.isCompleted(q.id)) {
             return false;
@@ -109,13 +124,7 @@ public final class QuestRules {
         for (String id : q.dependencies) {
             Quest dep = book.quest(id);
             if (dep != null && dep.maxCompletableDependents > 0) {
-                int done = 0;
-                for (Quest other : book.allQuests()) {
-                    if (other != q && other.dependencies.contains(dep.id) && p.isCompleted(other.id)) {
-                        done++;
-                    }
-                }
-                if (done >= dep.maxCompletableDependents) {
+                if (dependentsDone(book, p, q, dep) >= dep.maxCompletableDependents) {
                     return true;
                 }
             }
@@ -138,13 +147,7 @@ public final class QuestRules {
 
             for (Quest dep : required) {
                 if (dep.maxCompletableDependents > 0) {
-                    int done = 0;
-                    for (Quest other : book.allQuests()) {
-                        if (other != q && other.dependencies.contains(dep.id) && p.isCompleted(other.id)) {
-                            done++;
-                        }
-                    }
-                    if (done >= dep.maxCompletableDependents) {
+                    if (dependentsDone(book, p, q, dep) >= dep.maxCompletableDependents) {
                         return false;
                     }
                 }
