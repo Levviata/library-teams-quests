@@ -227,6 +227,7 @@ public final class UpstreamImporter {
             }
         }
         q.depControlPts = com.levviata.reflibquests.model.ControlPoints.read(c.getCompound("dep_control_pts"));
+        q.depPaths = com.levviata.reflibquests.model.DepPath.readAll(c.getCompound("dep_paths"));
         q.dependencyMode = DependencyMode.parse(c.getString("dependency_requirement", "all_completed"));
         q.minRequiredDependencies = c.getInt("min_required_dependencies", 0);
         q.maxCompletableDependents = c.getInt("max_completable_dependents", 0);

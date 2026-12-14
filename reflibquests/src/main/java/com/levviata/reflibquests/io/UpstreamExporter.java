@@ -169,6 +169,7 @@ public final class UpstreamExporter {
         }
         o = setOrRemove(o, "dependencies", deps.isEmpty() ? null : new DataNode.Lst(deps));
         o = setOrRemove(o, "dep_control_pts", q.depControlPts.isEmpty() ? null : com.levviata.reflibquests.model.ControlPoints.write(q.depControlPts));
+        o = setOrRemove(o, "dep_paths", q.depPaths.isEmpty() ? null : com.levviata.reflibquests.model.DepPath.writeAll(q.depPaths));
         o = setOrRemove(o, "dependency_requirement", q.dependencyMode == DependencyMode.ALL_COMPLETED ? null
                 : new DataNode.Str(q.dependencyMode.name().toLowerCase(Locale.ROOT)));
         o = setOrRemove(o, "min_required_dependencies", q.minRequiredDependencies == 0 ? null : new DataNode.Int(q.minRequiredDependencies));
