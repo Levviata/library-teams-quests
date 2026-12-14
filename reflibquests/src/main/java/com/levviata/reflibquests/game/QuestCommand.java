@@ -60,7 +60,7 @@ public final class QuestCommand extends CommandBase {
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, net.minecraft.util.math.BlockPos pos) {
         if (args.length == 1) {
             List<String> all = new ArrayList<>(PLAYER);
-            if (sender.canUseCommand(2, getName())) {
+            if (Permissions.isEditor(sender)) {
                 all.addAll(ADMIN);
             }
             return getListOfStringsMatchingLastWord(args, all);
@@ -82,8 +82,8 @@ public final class QuestCommand extends CommandBase {
             throw new WrongUsageException(getUsage(sender));
         }
         String sub = args[0].toLowerCase();
-        if (ADMIN.contains(sub) && !sender.canUseCommand(2, getName())) {
-            throw new CommandException("You need permission level 2 for /rquests " + sub);
+        if (ADMIN.contains(sub) && !Permissions.isEditor(sender)) {
+            throw new CommandException("You need permission level 2 or the reflibquests.editor permission for /rquests " + sub);
         }
         switch (sub) {
             case "reload":

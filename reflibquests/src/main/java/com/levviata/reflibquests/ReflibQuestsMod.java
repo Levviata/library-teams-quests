@@ -50,6 +50,7 @@ public class ReflibQuestsMod {
         net.minecraftforge.oredict.OreDictionary.registerOre("book", net.minecraft.init.Items.BOOK);
         com.levviata.reflib.api.assets.SuppliedAssets.declareOptional(ID, "FTB Quests 1.20 or newer (art for the quest map)",
                 "https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge", "ftbquests");
+        com.levviata.reflibquests.game.Permissions.register();
         com.levviata.reflibquests.net.QuestNet.init();
         com.levviata.reflibquests.game.FishingStats.init();
         MinecraftForge.EVENT_BUS.register(this);

@@ -100,7 +100,7 @@ final class BookSettingsScreen extends SettingsScreen {
                         + "Text it has no translation for keeps its current words and isn't saved until you edit it");
         number("Grid Scale", false, () -> values.get("grid_scale"),
                 v -> values.put("grid_scale", String.valueOf(Math.max(0.0625, Math.min(16.0, Double.parseDouble(v))))))
-                .tip("Saved in the book, but Reflib Quests ignores it for now.");
+                .tip("Size of one grid cell, in quest units. Quests snap to it when moved or nudged, and the grid shown with the grid key is drawn at this size.");
         unusedBool("Hide Excluded Quests", "hide_excluded_quests",
                 "Off: excluded quests stay visible but grayed out\nOn: they are hidden. A quest is excluded once the dependency it needs has no completions left (Max Completable Dependents).");
         number("Item Check Delay", true, () -> values.get("detection_delay"),

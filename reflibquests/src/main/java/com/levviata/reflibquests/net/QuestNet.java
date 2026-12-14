@@ -83,7 +83,7 @@ public final class QuestNet {
                     }
                 })
                 .register(ShowToast.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.showToast(m.title, m.text))
-                .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit))
+                .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit, m.editing, m.refused))
                 .register(SyncHistory.class, Side.CLIENT, (m, c) -> ClientQuests.onHistory(m.undo, m.redo, m.undoLabel, m.redoLabel))
                 .register(SyncDelta.class, Side.CLIENT, (m, c) -> ClientQuests.onDelta(m.data))
                 .register(SaveResult.class, Side.CLIENT, (m, c) -> ClientQuests.onSaveResult(m.ok, m.detail))
@@ -307,8 +307,13 @@ public final class QuestNet {
         channel.sendToServer(new EditAction(op, com.levviata.reflib.api.data.Snbt.printCompact(args)));
     }
 
-    public static void sendPerms(EntityPlayerMP player, boolean canEdit) {
-        channel.sendTo(new SyncPerms(canEdit), player);
+    public static void sendPerms(EntityPlayerMP player, boolean canEdit, boolean editing) {
+        channel.sendTo(new SyncPerms(canEdit, editing, false), player);
+    }
+
+    /** Tells the client its edit was refused because edit mode is off, along with the state the server has. */
+    public static void sendEditRefused(EntityPlayerMP player) {
+        channel.sendTo(new SyncPerms(true, false, true), player);
     }
 
     public static void togglePin(String questId) {
@@ -452,21 +457,29 @@ public final class QuestNet {
 
     public static final class SyncPerms implements ReflibMessage {
         boolean canEdit;
+        boolean editing;
+        boolean refused;
 
         public SyncPerms() {}
 
-        SyncPerms(boolean canEdit) {
+        SyncPerms(boolean canEdit, boolean editing, boolean refused) {
             this.canEdit = canEdit;
+            this.editing = editing;
+            this.refused = refused;
         }
 
         @Override
         public void write(PacketBuffer buf) {
             buf.writeBoolean(canEdit);
+            buf.writeBoolean(editing);
+            buf.writeBoolean(refused);
         }
 
         @Override
         public void read(PacketBuffer buf) {
             canEdit = buf.readBoolean();
+            editing = buf.readBoolean();
+            refused = buf.readBoolean();
         }
     }
 

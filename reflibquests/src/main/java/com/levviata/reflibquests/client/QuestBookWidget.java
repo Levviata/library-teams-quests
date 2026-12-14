@@ -222,7 +222,6 @@ final class QuestBookWidget extends Widget {
     private static TeamProgress cachedProgress;
     private static List<QuestSearch.Result> results = List.of();
 
-    private static boolean editing;
     private static String linkFrom = "";
     private static int detailScroll;
     private static int descPage;
@@ -1654,11 +1653,13 @@ final class QuestBookWidget extends Widget {
         }
         hits.add(new Hit(prefs, () -> mc().displayGuiScreen(new PreferencesScreen(mc().currentScreen)), "Player Preferences\n\u00a77[Ctrl + P]"));
         if (ClientQuests.canEdit()) {
-            iconButton(x, by - 22, editing ? "editor" : "editor_white", "E", "Editing Mode for '" + (mc().player == null ? "" : mc().player.getName()) + "' " + (editing ? "Enabled" : "Disabled"), () -> {
-                editing = !editing;
+            iconButton(x, by - 22, ClientQuests.editing() ? "editor" : "editor_white", "E", "Editing Mode for '" + (mc().player == null ? "" : mc().player.getName()) + "' " + (ClientQuests.editing() ? "Enabled" : "Disabled"), () -> {
+                boolean turnOn = !ClientQuests.editing();
+                ClientQuests.onPerms(true, turnOn);
+                QuestNet.edit("edit_mode", DataNode.Compound.empty().with("enabled", turnOn));
                 linkFrom = "";
             }, mouseX, mouseY);
-            if (editing) {
+            if (ClientQuests.editing()) {
                 boolean canUndo = ClientQuests.undoCount() > 0 || TableEdits.hasPending();
                 boolean canRedo = ClientQuests.redoCount() > 0 && !TableEdits.hasPending();
                 Rect redo = new Rect(x, by - 88, 20, 20);
@@ -4982,7 +4983,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private static boolean isEditing() {
-        return editing && ClientQuests.canEdit();
+        return ClientQuests.editing();
     }
 
     /** Whether this lang key is text the editing language has no translation for, and the editor is in edit mode to see it. */
@@ -6837,7 +6838,7 @@ final class QuestBookWidget extends Widget {
         }
         List<String> lines = new ArrayList<>();
         boolean details = QuestRules.detailsVisible(book, p, q);
-        if (Keyboard.isKeyDown(Keyboard.KEY_F1)) {
+        if (BookKeys.held(BookKeys.EXTENDED_INFO)) {
 
             String idShown = linkIds.containsKey(q) ? (isEditing() ? linkIds.get(q) : null) : q.id;
             if (idShown != null) {
@@ -6880,8 +6881,7 @@ final class QuestBookWidget extends Widget {
             showGrid = !showGrid;
             return true;
         }
-        if (!detailOpen() && !searching && (keyCode == Keyboard.KEY_MINUS || keyCode == Keyboard.KEY_SUBTRACT || keyCode == Keyboard.KEY_EQUALS
-                || keyCode == Keyboard.KEY_ADD || keyCode == Keyboard.KEY_0 || keyCode == Keyboard.KEY_NUMPAD0)) {
+        if (!detailOpen() && !searching && (BookKeys.zoomOut(keyCode) || BookKeys.zoomIn(keyCode) || BookKeys.zoomReset(keyCode))) {
 
             Chapter zoomed = currentChapter(book);
             glide = null;
@@ -6890,16 +6890,16 @@ final class QuestBookWidget extends Widget {
                 ViewTransform zv = viewFor(zoomed, zm);
                 double cx = zm.x() + zm.width() / 2.0;
                 double cy = zm.y() + zm.height() / 2.0;
-                if (keyCode == Keyboard.KEY_0 || keyCode == Keyboard.KEY_NUMPAD0) {
+                if (BookKeys.zoomReset(keyCode)) {
                     zv.zoomAt(cx, cy, 1.0 / zv.zoom());
                 } else {
-                    zv.zoomAt(cx, cy, keyCode == Keyboard.KEY_MINUS || keyCode == Keyboard.KEY_SUBTRACT ? 1 / 1.15 : 1.15);
+                    zv.zoomAt(cx, cy, BookKeys.zoomOut(keyCode) ? 1 / 1.15 : 1.15);
                 }
                 sharedZoom = zv.zoom();
             }
             return true;
         }
-        if (keyCode == Keyboard.KEY_TAB) {
+        if (BookKeys.pressed(BookKeys.NEXT_CHAPTER, keyCode) || BookKeys.pressed(BookKeys.PREVIOUS_CHAPTER, keyCode)) {
             List<Chapter> chapters = visibleChapters(book);
             if (chapters.isEmpty()) {
                 return true;
@@ -6910,7 +6910,7 @@ final class QuestBookWidget extends Widget {
                     at = i;
                 }
             }
-            int next = (at + (GuiScreen.isShiftKeyDown() ? -1 : 1) + chapters.size()) % chapters.size();
+            int next = (at + (BookKeys.pressed(BookKeys.PREVIOUS_CHAPTER, keyCode) ? -1 : 1) + chapters.size()) % chapters.size();
             chapterId = chapters.get(next).id;
             selectedQuest = "";
             return true;
@@ -6931,7 +6931,7 @@ final class QuestBookWidget extends Widget {
             }
             return true;
         }
-        if (keyCode == Keyboard.KEY_SPACE && !chapterId.isEmpty()) {
+        if (BookKeys.pressed(BookKeys.RECENTER, keyCode) && !chapterId.isEmpty()) {
             glide = null;
             VIEWS.remove(chapterId);
             return true;
@@ -6952,13 +6952,13 @@ final class QuestBookWidget extends Widget {
         LINK_SELECTION.removeIf(id -> chapter.links.stream().noneMatch(l -> l.id().equals(id)));
         boolean anySelected = !SELECTION.isEmpty() || !IMAGE_SELECTION.isEmpty();
         boolean anyLinkSelected = !LINK_SELECTION.isEmpty();
-        if (ctrl && keyCode == Keyboard.KEY_A) {
+        if (BookKeys.pressed(BookKeys.SELECT_ALL, keyCode)) {
             chapter.quests.forEach(q -> SELECTION.add(q.id));
             chapter.images.forEach(img -> IMAGE_SELECTION.add(img.id()));
             chapter.links.forEach(l -> LINK_SELECTION.add(l.id()));
             return true;
         }
-        if ((anySelected || anyLinkSelected) && (keyCode == Keyboard.KEY_ESCAPE || ctrl && keyCode == Keyboard.KEY_D)) {
+        if ((anySelected || anyLinkSelected) && (keyCode == Keyboard.KEY_ESCAPE || BookKeys.pressed(BookKeys.SELECT_NONE, keyCode))) {
             SELECTION.clear();
             IMAGE_SELECTION.clear();
             LINK_SELECTION.clear();
@@ -7005,7 +7005,7 @@ final class QuestBookWidget extends Widget {
             }
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_C) {
+        if (BookKeys.pressed(BookKeys.COPY, keyCode)) {
             COPIED.clear();
             COPIED_IMAGES.clear();
             COPIED_LINKS.clear();
@@ -7023,18 +7023,18 @@ final class QuestBookWidget extends Widget {
             noteInternalCopy();
             return hasCopied();
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && !clipboardQuest(book).isEmpty()) {
+        if (BookKeys.pressed(BookKeys.PASTE, keyCode) && !clipboardQuest(book).isEmpty()) {
             boolean altDown = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
             pasteQuestId(chapter, book, clipboardQuest(book), altDown, !GuiScreen.isShiftKeyDown(), lastMouseX, lastMouseY);
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && hasCopied()
+        if (BookKeys.pressed(BookKeys.PASTE, keyCode) && hasCopied()
                 && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU))) {
 
             pasteCopied(chapter, book, true);
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && hasCopied()) {
+        if (BookKeys.pressed(BookKeys.PASTE, keyCode) && hasCopied()) {
             pasteCopied(chapter, book, false);
             return true;
         }
@@ -7044,7 +7044,7 @@ final class QuestBookWidget extends Widget {
             send(keyCode == Keyboard.KEY_C ? "complete_quest" : "reset_progress", args("id", hoverQuest));
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_R) {
+        if (BookKeys.pressed(BookKeys.TOGGLE_CROSSHAIRS, keyCode)) {
             crosshairs = !crosshairs;
             return true;
         }
@@ -7052,7 +7052,7 @@ final class QuestBookWidget extends Widget {
             send("save_now", DataNode.Compound.empty());
             return true;
         }
-        if (keyCode == Keyboard.KEY_DELETE && (anySelected || anyLinkSelected || !hoverQuest.isEmpty() || !hoverImage.isEmpty())) {
+        if (BookKeys.pressed(BookKeys.DELETE, keyCode) && (anySelected || anyLinkSelected || !hoverQuest.isEmpty() || !hoverImage.isEmpty())) {
             final List<String> doomed = new ArrayList<>(SELECTION);
             final List<String> doomedImages = new ArrayList<>(IMAGE_SELECTION);
             final List<String> doomedLinks = new ArrayList<>(LINK_SELECTION);
@@ -7308,11 +7308,11 @@ final class QuestBookWidget extends Widget {
                 }
             }
         }
-        if (keyCode == Keyboard.KEY_P && GuiScreen.isCtrlKeyDown()) {
+        if (BookKeys.pressed(BookKeys.PREFERENCES, keyCode)) {
             mc().displayGuiScreen(new PreferencesScreen(mc().currentScreen));
             return true;
         }
-        if (keyCode == Keyboard.KEY_F && GuiScreen.isCtrlKeyDown()) {
+        if (BookKeys.pressed(BookKeys.SEARCH, keyCode)) {
             toggleSearch();
             return true;
         }

@@ -309,7 +309,7 @@ final class TableEdits {
     }
 
     static void flush() {
-        if (PENDING.isEmpty() || !ClientQuests.ready() || !ClientQuests.canEdit()) {
+        if (PENDING.isEmpty() || !ClientQuests.ready() || !ClientQuests.editing()) {
             return;
         }
         for (Op o : PENDING) {

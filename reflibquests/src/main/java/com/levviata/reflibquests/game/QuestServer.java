@@ -222,12 +222,42 @@ public final class QuestServer {
         QuestNet.sendProgress(player, Gz.pack(ProgressCodec.write(progressOf(player))));
         QuestNet.sendPins(player, pins.pinsOf(player.getUniqueID()));
         sendEmergency(player);
-        QuestNet.sendPerms(player, canEdit(player));
+        if (!canEdit(player) && storedEditMode(player)) {
+            // The permission was taken away while the player was in edit mode.
+            storeEditMode(player, false);
+        }
+        QuestNet.sendPerms(player, canEdit(player), isEditing(player));
         sendHistory(player);
     }
 
+    /** Whether the player has the permission to edit. Editing itself also needs {@link #isEditing}. */
     public boolean canEdit(EntityPlayerMP player) {
-        return player.canUseCommand(2, "rquests");
+        return Permissions.isEditor(player);
+    }
+
+    private static final String EDIT_MODE_TAG = "reflibquests_editing_mode";
+
+    private static boolean storedEditMode(EntityPlayerMP player) {
+        return player.getEntityData().getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG).getBoolean(EDIT_MODE_TAG);
+    }
+
+    private static void storeEditMode(EntityPlayerMP player, boolean on) {
+        net.minecraft.nbt.NBTTagCompound data = player.getEntityData();
+        net.minecraft.nbt.NBTTagCompound kept = data.getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG);
+        kept.setBoolean(EDIT_MODE_TAG, on);
+        data.setTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG, kept);
+    }
+
+    /** Whether the player may edit right now: they have the permission and turned edit mode on. The server decides, not the client. */
+    public boolean isEditing(EntityPlayerMP player) {
+        return canEdit(player) && storedEditMode(player);
+    }
+
+    /** Turns the player's edit mode on or off (it stays across relogs) and tells their client. */
+    public void setEditing(EntityPlayerMP player, boolean on) {
+        boolean allowed = canEdit(player);
+        storeEditMode(player, on && allowed);
+        QuestNet.sendPerms(player, allowed, isEditing(player));
     }
 
     /** Sends the advancement list the editor's selectors show. */
@@ -239,7 +269,7 @@ public final class QuestServer {
 
     public void handleEdit(EntityPlayerMP player, String op, String argsText) {
         if (!canEdit(player)) {
-            player.sendMessage(new TextComponentString("[Quests] You need permission level 2 to edit quests."));
+            player.sendMessage(new TextComponentString("[Quests] You need permission level 2 or the reflibquests.editor permission to edit quests."));
             return;
         }
         if (exporter != null) {
@@ -251,6 +281,15 @@ public final class QuestServer {
             args = com.levviata.reflib.api.data.Snbt.parse(argsText);
         } catch (RuntimeException ex) {
             player.sendMessage(new TextComponentString("[Quests] Couldn't read that edit."));
+            return;
+        }
+        if (op.equals("edit_mode")) {
+            setEditing(player, args.getBool("enabled", !isEditing(player)));
+            return;
+        }
+        if (!isEditing(player)) {
+            // The client shows this in its change history, and learns the server's edit mode in the same message.
+            QuestNet.sendEditRefused(player);
             return;
         }
         if (op.equals("save_theme") || op.equals("delete_theme") || op.equals("export_theme")) {

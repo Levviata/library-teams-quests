@@ -32,6 +32,7 @@ public final class ClientQuests {
     private static int bookVersion;
     private static java.util.List<String> pins = java.util.List.of();
     private static boolean canEdit;
+    private static boolean editing;
 
     private ClientQuests() {}
 
@@ -100,8 +101,21 @@ public final class ClientQuests {
         }
     }
 
-    public static void onPerms(boolean allowed) {
+    public static void onPerms(boolean allowed, boolean inEditMode, boolean refused) {
         canEdit = allowed;
+        editing = allowed && inEditMode;
+        if (refused) {
+            ChangeLog.add("Turn on edit mode to edit quests.", "", "");
+        }
+    }
+
+    public static void onPerms(boolean allowed, boolean inEditMode) {
+        onPerms(allowed, inEditMode, false);
+    }
+
+    /** Whether edit mode is on. The server keeps the real value and sends it with the permissions. */
+    public static boolean editing() {
+        return editing && canEdit;
     }
 
     private static int undoCount;
@@ -291,6 +305,7 @@ public final class ClientQuests {
         pins = java.util.List.of();
         emergencyRemaining = new long[0];
         canEdit = false;
+        editing = false;
         idMap = IdMap.withBuiltin(DataNode.Compound.empty());
         ClientAdvancements.clear();
     }

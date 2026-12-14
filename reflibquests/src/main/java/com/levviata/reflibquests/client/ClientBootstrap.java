@@ -57,6 +57,7 @@ public final class ClientBootstrap {
 
     public static void init() {
         ClientRegistry.registerKeyBinding(OPEN);
+        BookKeys.register();
         ((net.minecraft.client.resources.IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
                 .registerReloadListener(manager -> Themes.refresh());
         com.levviata.reflibquests.LootCrates.clientBook = () -> ClientQuests.ready() ? ClientQuests.book() : null;
