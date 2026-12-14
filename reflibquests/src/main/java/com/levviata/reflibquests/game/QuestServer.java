@@ -935,7 +935,7 @@ public final class QuestServer {
         if (reward == null) {
             return;
         }
-        switch (claim(player, reward, choice, false)) {
+        switch (claim(player, reward, choice)) {
             case NEEDS_CHOICE:
                 player.sendMessage(new TextComponentString("[Quests] Pick one of the options."));
                 break;
@@ -960,7 +960,7 @@ public final class QuestServer {
             for (Reward r : q.rewards) {
                 if (!r.type().equals("choice") && !r.params().getBool("exclude_from_claim_all", false)
                         && engine.canClaim(team, player.getUniqueID(), r)
-                        && claim(player, r, -1, true) == RewardGranter.Result.GRANTED) {
+                        && claim(player, r, -1) == RewardGranter.Result.GRANTED) {
                     claimed++;
                 }
             }
@@ -1320,15 +1320,22 @@ public final class QuestServer {
         for (Reward r : q.rewards) {
             if (autoClaims(r)) {
                 for (EntityPlayerMP p : onlineMembers(team.teamId())) {
-                    claim(p, r, -1, true);
+                    claim(p, r, -1);
                 }
             }
         }
     }
 
-    public RewardGranter.Result claim(EntityPlayerMP player, Reward reward, int choice, boolean quiet) {
+    public RewardGranter.Result claim(EntityPlayerMP player, Reward reward, int choice) {
         TeamProgress team = progressOf(player);
         if (!engine.canClaim(team, player.getUniqueID(), reward)) {
+            return RewardGranter.Result.FAILED;
+        }
+        RewardGranter.Result early = rewards.precheck(reward, choice);
+        if (early != null) {
+            return early;
+        }
+        if (MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(team.teamId(), player, reward))) {
             return RewardGranter.Result.FAILED;
         }
         RewardGranter.Result result = rewards.grant(player, reward, choice);

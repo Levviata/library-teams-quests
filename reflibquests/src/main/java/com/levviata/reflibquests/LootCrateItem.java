@@ -20,9 +20,11 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.NonNullList;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
+import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.game.QuestServer;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
 
@@ -83,6 +85,9 @@ public final class LootCrateItem extends Item {
         RewardTable t = qs == null ? null : LootCrates.tableOf(qs.book(), stack);
         if (t == null) {
             player.sendMessage(new TextComponentString("[Quests] This loot crate has no reward table."));
+            return new ActionResult<>(EnumActionResult.FAIL, stack);
+        }
+        if (MinecraftForge.EVENT_BUS.post(new QuestEvents.LootCrateOpen(qs.teamIdOf(player.getUniqueID()), (EntityPlayerMP) player, t))) {
             return new ActionResult<>(EnumActionResult.FAIL, stack);
         }
         if (!player.capabilities.isCreativeMode) {

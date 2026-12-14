@@ -197,7 +197,7 @@ public final class QuestCommand extends CommandBase {
             say(sender, "Unknown reward '" + rewardId + "'.");
             return;
         }
-        report(sender, qs.claim(player, reward, choice, false), reward);
+        report(sender, qs.claim(player, reward, choice), reward);
     }
 
     private void claimAll(QuestServer qs, EntityPlayerMP player, ICommandSender sender) {

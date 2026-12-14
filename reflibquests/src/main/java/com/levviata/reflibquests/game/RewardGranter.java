@@ -52,11 +52,25 @@ public final class RewardGranter {
                     count += RANDOM.nextInt(bonus + 1);
                 }
                 ItemStack stack = r.toStack(count);
+                boolean onlyOne = p.getBool("only_one", false);
 
-                if (p.getBool("only_one", false) && carries(player, stack)) {
+                if (onlyOne && carries(player, stack)) {
                     return Result.GRANTED;
                 }
-                give(player, stack);
+                QuestEvents.RewardItemGrant event = new QuestEvents.RewardItemGrant(quests.teamIdOf(player.getUniqueID()), player, reward,
+                        stack.copy());
+                if (MinecraftForge.EVENT_BUS.post(event)) {
+                    return Result.FAILED;
+                }
+                ItemStack given = event.getStack();
+                if (given.isEmpty()) {
+                    return Result.GRANTED;
+                }
+                boolean changed = given.getItem() != stack.getItem() || given.getMetadata() != stack.getMetadata();
+                if (onlyOne && changed && carries(player, given)) {
+                    return Result.GRANTED;
+                }
+                give(player, given);
                 return Result.GRANTED;
             }
             case "xp":
@@ -109,6 +123,27 @@ public final class RewardGranter {
                 return grantFromTable(player, reward, choice);
             default:
                 return Result.UNSUPPORTED;
+        }
+    }
+
+    /**
+     * What a claim already knows before anything is given: {@code FAILED} when the reward's table is missing and
+     * {@code NEEDS_CHOICE} when a choice reward has no valid choice yet, otherwise null.
+     */
+    Result precheck(Reward reward, int choice) {
+        switch (reward.type()) {
+            case "random":
+            case "loot":
+            case "all_table":
+            case "choice": {
+                RewardTable table = quests.book().tables().get(com.levviata.reflibquests.io.Ids.tableId(reward.params()));
+                if (table == null) {
+                    return Result.FAILED;
+                }
+                return reward.type().equals("choice") && (choice < 0 || choice >= table.entries.size()) ? Result.NEEDS_CHOICE : null;
+            }
+            default:
+                return null;
         }
     }
 
