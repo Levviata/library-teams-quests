@@ -13,14 +13,16 @@ import javax.annotation.Nullable;
 /**
  * What the Match value of an Observation or Interaction task names. The order is the order of the selector's List Modes.
  * An entity ID is stored as {@code entity_type} by Interaction and as {@code entity} by Observation; the others use one
- * name in both.
+ * name in both. {@link #FLUID} exists for Observation only.
  */
 public enum MatchKind {
     BLOCK("block", "block", "Block ID", "Block", false),
     BLOCK_ENTITY("block_entity", "block_entity", "Block Entity ID", "Block Entity", false),
     BLOCK_ENTITY_CLASS("block_entity_class", "block_entity_class", "Block Entity Class", "Block Entity Class", false),
     ENTITY("entity_type", "entity", "Entity ID", "Entity", true),
-    ENTITY_CLASS("entity_class", "entity_class", "Entity Class", "Entity Class", true);
+    ENTITY_CLASS("entity_class", "entity_class", "Entity Class", "Entity Class", true),
+    /** A liquid, by its registry name in the fluid registry. Observation only: there is nothing to right-click. Kept last. */
+    FLUID("fluid", "fluid", "All Fluids", "Fluid", false);
 
     private final String interaction;
     private final String observation;
@@ -61,6 +63,22 @@ public enum MatchKind {
         return entity;
     }
 
+    /** Whether only Observation tasks can use this kind. */
+    public boolean observationOnly() {
+        return this == FLUID;
+    }
+
+    /** The kind the Match selector reported or starts on: every kind by its {@link #interaction()} name. */
+    @Nullable
+    public static MatchKind fromSelector(@Nullable String name) {
+        for (MatchKind k : values()) {
+            if (k.interaction.equals(name)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
     /** Whether the Match value is a Java class name instead of a registry name. */
     public boolean byClass() {
         return this == BLOCK_ENTITY_CLASS || this == ENTITY_CLASS;
@@ -69,7 +87,7 @@ public enum MatchKind {
     @Nullable
     public static MatchKind fromInteraction(@Nullable String stored) {
         for (MatchKind k : values()) {
-            if (k.interaction.equals(stored)) {
+            if (!k.observationOnly() && k.interaction.equals(stored)) {
                 return k;
             }
         }
@@ -87,7 +105,7 @@ public enum MatchKind {
     }
 
     public static List<String> interactionTypes() {
-        return Arrays.stream(values()).map(MatchKind::interaction).toList();
+        return Arrays.stream(values()).filter(k -> !k.observationOnly()).map(MatchKind::interaction).toList();
     }
 
     public static List<String> observationTypes() {

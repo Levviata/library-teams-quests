@@ -157,7 +157,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return amount + "mB " + (bucket.isEmpty() ? bare : bucket.getDisplayName());
     }
 
-    private static ItemStack bucketOf(String fluidName) {
+    static ItemStack bucketOf(String fluidName) {
         net.minecraftforge.fluids.Fluid f = net.minecraftforge.fluids.FluidRegistry.getFluid(fluidName);
         if (f == null) {
             return ItemStack.EMPTY;
@@ -170,7 +170,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return bucket;
     }
 
-    private static void drawFluid(net.minecraft.client.Minecraft mc,String fluidName, double x, double y, double size) {
+    static void drawFluid(net.minecraft.client.Minecraft mc,String fluidName, double x, double y, double size) {
         net.minecraftforge.fluids.Fluid f = net.minecraftforge.fluids.FluidRegistry.getFluid(fluidName);
         if (f != null && QuestArt.fluid(f.getStill(), x, y, size, 0xFFFFFFFF)) {
             return;
@@ -187,7 +187,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return still == null ? null : still.getNamespace() + ":textures/" + still.getPath() + ".png";
     }
 
-    private static String fluidMod(String fluidName) {
+    static String fluidMod(String fluidName) {
         String tex = fluidTexture(fluidName);
         String domain = tex == null ? "minecraft" : tex.substring(0, tex.indexOf(':'));
         if (domain.equals("minecraft")) {
@@ -197,7 +197,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return mod != null ? mod.getName() : domain;
     }
 
-    private static List<String> allFluids() {
+    static List<String> allFluids() {
         List<String> names = new ArrayList<>(net.minecraftforge.fluids.FluidRegistry.getRegisteredFluids().keySet());
         java.util.Collections.sort(names);
 

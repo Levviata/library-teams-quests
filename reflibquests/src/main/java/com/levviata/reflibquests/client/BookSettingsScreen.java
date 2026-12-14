@@ -54,6 +54,7 @@ final class BookSettingsScreen extends SettingsScreen {
         values.put("show_lock_icons", String.valueOf(s.getBool("show_lock_icons", ClientPrefs.showLockIcon)));
         values.put("suppress_all_autoclaiming", String.valueOf(s.getBool("suppress_all_autoclaiming", false)));
         values.put("disable_toast", String.valueOf(s.getBool("disable_toast", false)));
+        values.put("verify_on_load", String.valueOf(s.getBool("verify_on_load", false)));
         values.put("default_quest_shape", SHAPE_LABELS.get(Math.max(0, SHAPE_NAMES.indexOf(s.getString("default_quest_shape", "circle")))));
         values.put("default_consume_items", String.valueOf(s.getBool("default_consume_items", false)));
         values.put("default_quest_disable_jei", String.valueOf(s.getBool("default_quest_disable_jei", false)));
@@ -125,6 +126,10 @@ final class BookSettingsScreen extends SettingsScreen {
                         + "Handy while building a pack so testers actually read the quests");
         bool("Disable Completion Toast", () -> Boolean.parseBoolean(values.get("disable_toast")),
                 v -> values.put("disable_toast", String.valueOf(v)));
+
+        unusedBool("Check Dependencies on Load", "verify_on_load",
+                "Looks for dependency loops and chains over 1000 quests long whenever the book is loaded.\n"
+                        + "What it finds goes to the server log and /rquests problems. No quest is changed.");
 
         section("Quest Book \u2192 Theme");
         List<Themes.Entry> themes = Themes.choices(true);

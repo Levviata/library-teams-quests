@@ -41,6 +41,9 @@ final class BookKeys {
     static final KeyBinding PASTE = key("paste", Keyboard.KEY_V, KeyModifier.CONTROL);
     static final KeyBinding TOGGLE_CROSSHAIRS = key("toggle_crosshairs", Keyboard.KEY_R, KeyModifier.CONTROL);
     static final KeyBinding DELETE = key("delete", Keyboard.KEY_DELETE, KeyModifier.NONE);
+    /** Works in the world, where the tracker is drawn, not in the book. Unbound until the player picks a key. */
+    static final KeyBinding CYCLE_TRACKER = new KeyBinding("reflibquests.key.cycle_pinned_tracker", KeyConflictContext.IN_GAME,
+            KeyModifier.NONE, Keyboard.KEY_NONE, CATEGORY);
 
     private BookKeys() {}
 
@@ -57,7 +60,7 @@ final class BookKeys {
 
     private static KeyBinding[] all() {
         return new KeyBinding[] {SEARCH, PREFERENCES, RECENTER, ZOOM_IN, ZOOM_OUT, ZOOM_RESET, EXTENDED_INFO,
-                NEXT_CHAPTER, PREVIOUS_CHAPTER, SELECT_ALL, SELECT_NONE, COPY, PASTE, TOGGLE_CROSSHAIRS, DELETE};
+                NEXT_CHAPTER, PREVIOUS_CHAPTER, SELECT_ALL, SELECT_NONE, COPY, PASTE, TOGGLE_CROSSHAIRS, DELETE, CYCLE_TRACKER};
     }
 
     /** Whether a key that is held down right now, such as the extended info key. */

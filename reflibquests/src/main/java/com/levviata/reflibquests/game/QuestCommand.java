@@ -268,6 +268,13 @@ public final class QuestCommand extends CommandBase {
                 for (int i = 0; i < Math.min(15, qs.inertTasks().size()); i++) {
                     say(sender, " - " + qs.inertTasks().get(i));
                 }
+                List<String> broken = qs.dependencyProblems();
+                if (!broken.isEmpty()) {
+                    say(sender, broken.size() + " dependency problem(s):");
+                    for (int i = 0; i < Math.min(15, broken.size()); i++) {
+                        say(sender, " - " + broken.get(i));
+                    }
+                }
                 return;
             case "generate_chapter_with_all_items_in_game":
                 say(sender, "Generated a chapter with " + qs.generateItemChapter() + " item quests.");

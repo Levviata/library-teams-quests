@@ -33,7 +33,7 @@ import com.levviata.reflibquests.model.MatchKind;
 
 /**
  * Picks what a Match value names. The List Mode is the {@link MatchKind}: Block ID, Block Entity ID, Block Entity Class,
- * Entity ID or Entity Class. The header shows the chosen one's resource location, or its class name. Used by the
+ * Entity ID, Entity Class or, for Observation, All Fluids. The header shows the chosen one's resource location, or its class name. Used by the
  * Interaction and Observation tasks' Match rows (every mode) and by the Kill task's Entity Type row (Entity ID only).
  */
 @SideOnly(Side.CLIENT)
@@ -54,6 +54,8 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     private final Choice picked;
     private final boolean locked;
+    /** Whether All Fluids is one of the List Modes. */
+    private boolean observation;
     private final Cell[] selected = new Cell[MatchKind.values().length];
 
     private RegistrySelectorScreen(GuiScreen parent, int startMode, boolean locked, Choice picked) {
@@ -68,8 +70,18 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
      * (an Observation task passes its own type through {@link MatchKind#fromObservation}).
      */
     static RegistrySelectorScreen match(GuiScreen parent, String interactionType, String match, Choice picked) {
-        MatchKind kind = MatchKind.fromInteraction(interactionType);
+        return match(parent, interactionType, match, false, picked);
+    }
+
+    /** The same selector for an Observation task, which also has All Fluids. */
+    static RegistrySelectorScreen observation(GuiScreen parent, String selectorType, String match, Choice picked) {
+        return match(parent, selectorType, match, true, picked);
+    }
+
+    private static RegistrySelectorScreen match(GuiScreen parent, String type, String match, boolean observation, Choice picked) {
+        MatchKind kind = observation ? MatchKind.fromSelector(type) : MatchKind.fromInteraction(type);
         RegistrySelectorScreen screen = new RegistrySelectorScreen(parent, kind == null ? BLOCK : kind.ordinal(), false, picked);
+        screen.observation = observation;
         screen.preselect(screen.mode, match);
         return screen;
     }
@@ -87,6 +99,9 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
         }
         int bracket = id.indexOf('[');
         String bare = (bracket < 0 ? id : id.substring(0, bracket)).strip();
+        if (which == MatchKind.FLUID.ordinal() && bare.startsWith("minecraft:")) {
+            bare = bare.substring("minecraft:".length());
+        }
         for (Cell c : list(which)) {
             if (c.id().equalsIgnoreCase(bare)) {
                 selected[which] = c;
@@ -104,6 +119,7 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
                 case BLOCK_ENTITY_CLASS -> blockEntityCells(true);
                 case ENTITY -> entityCells(false);
                 case ENTITY_CLASS -> entityCells(true);
+                case FLUID -> fluidCells();
             };
             LISTS.set(which, cached);
         }
@@ -120,6 +136,19 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
             Item item = Item.getItemFromBlock(block);
             ItemStack icon = item == Items.AIR ? new ItemStack(Blocks.BARRIER) : new ItemStack(item);
             out.add(new Cell(key.toString(), block.getLocalizedName(), icon, key.toString().equals("minecraft:air")));
+        }
+        return out;
+    }
+
+    /** The fluid selector's list, without the fluids that have no block to look at. */
+    private static List<Cell> fluidCells() {
+        List<Cell> out = new ArrayList<>();
+        for (String name : SelectorScreen.allFluids()) {
+            net.minecraftforge.fluids.Fluid fluid = net.minecraftforge.fluids.FluidRegistry.getFluid(name);
+            ItemStack bucket = SelectorScreen.bucketOf(name);
+            if (fluid != null && fluid.canBePlacedInWorld() && !bucket.isEmpty()) {
+                out.add(new Cell(name, bucket.getDisplayName(), bucket, false));
+            }
         }
         return out;
     }
@@ -210,7 +239,7 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     @Override
     protected boolean pickId(String typed) {
         // The current List Mode first, then the others; the entity-only selector has just its own.
-        int modes = MatchKind.values().length;
+        int modes = listModes();
         for (int i = 0; i < (locked ? 1 : modes); i++) {
             int which = (mode + i) % modes;
             Cell found = findId(list(which), Cell::id, typed);
@@ -233,7 +262,8 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected CellSort.Key sortKey(Cell cell) {
-        return CellSort.Key.of(cell.label(), cell.id(), CellSort.modOf(cell.id()));
+        String mod = mode == MatchKind.FLUID.ordinal() ? SelectorScreen.fluidMod(cell.id()) : CellSort.modOf(cell.id());
+        return CellSort.Key.of(cell.label(), cell.id(), mod);
     }
 
     @Override
@@ -248,7 +278,12 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected int modeCount() {
-        return locked ? 1 : MatchKind.values().length;
+        return locked ? 1 : listModes();
+    }
+
+    /** All Fluids is the last kind, so leaving it out keeps the other modes' indexes. */
+    private int listModes() {
+        return MatchKind.values().length - (observation ? 0 : 1);
     }
 
     @Override
@@ -264,20 +299,35 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
             case BLOCK_ENTITY_CLASS -> new ItemStack(Blocks.FURNACE);
             case ENTITY -> egg(new ResourceLocation("minecraft:pig"));
             case ENTITY_CLASS -> egg(new ResourceLocation("minecraft:zombie"));
+            case FLUID -> new ItemStack(Items.WATER_BUCKET);
         };
         renderItem(icon, mb.x() + 2, mb.y() + 2);
     }
 
     @Override
     protected void drawPreview(Rect p) {
-        if (selected[mode] != null) {
+        if (selected[mode] == null) {
+            return;
+        }
+        if (mode == MatchKind.FLUID.ordinal()) {
+            SelectorScreen.drawFluid(mc, selected[mode].id(), p.x() + 2, p.y() + 2, 28);
+        } else {
             renderItemBig(p, selected[mode].icon());
         }
     }
 
     @Override
+    protected boolean previewIsSlot() {
+        return mode != MatchKind.FLUID.ordinal();
+    }
+
+    @Override
     protected void drawCell(Cell cell, int cx, int cy) {
-        renderItem(cell.icon(), cx + 1, cy + 1);
+        if (mode == MatchKind.FLUID.ordinal()) {
+            SelectorScreen.drawFluid(mc, cell.id(), cx + 1, cy + 1, 16);
+        } else {
+            renderItem(cell.icon(), cx + 1, cy + 1);
+        }
     }
 
     @Override

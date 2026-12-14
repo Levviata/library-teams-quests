@@ -380,14 +380,15 @@ final class TaskRewardScreen extends SettingsScreen {
             text("Timer", () -> extra.get("timer"), v -> extra.put("timer", v)).tip("Ticks you have to look at it. Looking away keeps the progress. 0 counts a single look.");
             Entry observeRow = text("Match", () -> extra.get("to_observe"), v -> extra.put("to_observe", v))
                     .tip("What to look at. Click to choose; the List Mode button of the selector switches between Block ID, Block Entity ID, "
-                            + "Block Entity Class, Entity ID and Entity Class. A class also matches the classes that extend it.");
+                            + "Block Entity Class, Entity ID, Entity Class and All Fluids. A class also matches the classes that extend it. "
+                            + "A liquid counts whether it is still or flowing.");
             observeRow.plain = true;
             observeRow.formatted(v -> observationKind(extra.get("observation_type")).label() + ": " + v);
             observeRow.companion(() -> extra.get("observation_type"), v -> extra.put("observation_type", v));
             observeRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                    RegistrySelectorScreen.match(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
+                    RegistrySelectorScreen.observation(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
                             observationKind(extra.get("observation_type")).interaction(), extra.get("to_observe"), (type, id) -> {
-                                observeRow.pendingAux = com.levviata.reflibquests.model.MatchKind.fromInteraction(type).observation();
+                                observeRow.pendingAux = com.levviata.reflibquests.model.MatchKind.fromSelector(type).observation();
                                 done.accept(id);
                             }));
             propertiesRows(p);

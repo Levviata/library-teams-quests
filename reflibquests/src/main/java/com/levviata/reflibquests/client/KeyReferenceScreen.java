@@ -56,6 +56,7 @@ final class KeyReferenceScreen extends GuiScreen {
             {"CTRL + Mouse Wheel", "Zoom In/Out"},
             {"Backspace", "In a quest, go back to the last one you viewed"},
             {BookKeys.label(BookKeys.PREFERENCES), "Player Preferences"},
+            {BookKeys.label(BookKeys.CYCLE_TRACKER), "Cycle Pinned Tracker (outside the book)"},
             {},
             {"Editor Mode"},
             {"CTRL + Left Mouse", "Toggle Selection"},

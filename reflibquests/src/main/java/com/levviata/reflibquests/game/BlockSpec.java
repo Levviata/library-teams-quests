@@ -40,6 +40,24 @@ public final class BlockSpec {
         return parse(spec).id();
     }
 
+    /**
+     * The one id a liquid goes by. In 1.12.2 water and lava have a second block ({@code flowing_water},
+     * {@code flowing_lava}) that the game swaps in while the liquid is moving, so both names mean the same liquid.
+     */
+    public static String liquidId(String id) {
+        return switch (id) {
+            case "minecraft:flowing_water" -> "minecraft:water";
+            case "minecraft:flowing_lava" -> "minecraft:lava";
+            default -> id;
+        };
+    }
+
+    /** {@link #matches} for a liquid block the player looks at: either of a liquid's two ids matches both blocks. */
+    public static boolean matchesLiquid(String seenId, int seenMeta, String spec, boolean ignoreMetadata) {
+        Parsed wanted = parse(spec);
+        return liquidId(wanted.id()).equals(liquidId(seenId)) && (ignoreMetadata || !wanted.hasMeta() || wanted.meta() == seenMeta);
+    }
+
     public static boolean matches(String seenId, int seenMeta, String spec, boolean ignoreMetadata) {
         Parsed wanted = parse(spec);
         return wanted.id().equals(seenId) && (ignoreMetadata || !wanted.hasMeta() || wanted.meta() == seenMeta);

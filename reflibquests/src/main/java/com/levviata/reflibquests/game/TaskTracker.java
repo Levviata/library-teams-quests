@@ -84,6 +84,7 @@ public final class TaskTracker {
         TeamProgress team = quests.progressOf(player);
         Look seenBlock = null;
         Look seenEntity = null;
+        Look seenLiquid = null;
         for (Entry e : new ArrayList<>(observations)) {
             Task t = e.task();
             String key = player.getUniqueID() + "/" + t.id();
@@ -98,8 +99,13 @@ public final class TaskTracker {
             }
             boolean lookEntity = kind.entity();
             String wantedLook = t.params().getString("to_observe", "");
+            // A liquid is only seen by a task that names one; other block tasks keep looking through it.
+            boolean liquid = kind == MatchKind.FLUID || kind == MatchKind.BLOCK && isLiquidBlock(wantedLook);
             Look seen;
-            if (lookEntity) {
+            if (liquid) {
+                seenLiquid = seenLiquid == null ? lookedAtLiquid(player) : seenLiquid;
+                seen = seenLiquid;
+            } else if (lookEntity) {
                 seenEntity = seenEntity == null ? lookedAt(player, true) : seenEntity;
                 seen = seenEntity;
             } else {
@@ -107,11 +113,15 @@ public final class TaskTracker {
                 seen = seenBlock;
             }
             boolean looking = !seen.id().isEmpty() && switch (kind) {
-                case BLOCK -> BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false));
+                case BLOCK -> liquid
+                        ? BlockSpec.matchesLiquid(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false))
+                        : BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false));
                 case ENTITY -> seen.id().equals(quests.idMap().entity(wantedLook));
+                case FLUID -> fluidName(wantedLook).equals(seen.subject());
                 default -> subjectMatches(kind, wantedLook, seen.subject());
             };
-            looking = looking && propertiesPass(t, seen.data());
+            // A liquid has no NBT, so Properties left over from another match type are not checked against it.
+            looking = looking && (kind == MatchKind.FLUID || propertiesPass(t, seen.data()));
             int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
             long have = team.taskProgress(t.id());
             boolean reached = have + pending >= t.maxProgress();
@@ -558,7 +568,7 @@ public final class TaskTracker {
      * 6 blocks. An entity behind a block does not count. Empty when there is none.
      */
     private static Look lookedAt(EntityPlayerMP player, boolean entity) {
-        net.minecraft.util.math.RayTraceResult hit = player.rayTrace(6.0, 1.0f);
+        net.minecraft.util.math.RayTraceResult hit = solidHit(player);
         boolean blockHit = hit != null && hit.typeOfHit == net.minecraft.util.math.RayTraceResult.Type.BLOCK;
         if (!entity) {
             if (!blockHit) {
@@ -594,6 +604,82 @@ public final class TaskTracker {
         }
         net.minecraft.entity.Entity found = best;
         return new Look(key.toString(), 0, () -> found.writeToNBT(new net.minecraft.nbt.NBTTagCompound()), found);
+    }
+
+    /** A fluid's registry name without the {@code minecraft:} some ids carry. */
+    static String fluidName(String value) {
+        String name = value.strip();
+        return name.startsWith("minecraft:") ? name.substring("minecraft:".length()) : name;
+    }
+
+    /** The block trace within 6 blocks that passes through liquids. {@code Entity.rayTrace} does the same, on the client only. */
+    private static net.minecraft.util.math.RayTraceResult solidHit(EntityPlayerMP player) {
+        net.minecraft.util.math.Vec3d eye = player.getPositionEyes(1.0f);
+        net.minecraft.util.math.Vec3d look = player.getLook(1.0f);
+        return player.world.rayTraceBlocks(eye, eye.add(look.x * 6.0, look.y * 6.0, look.z * 6.0), false, false, true);
+    }
+
+    private static boolean isLiquidBlock(String spec) {
+        String id = BlockSpec.idOf(spec);
+        if (id.isEmpty()) {
+            return false;
+        }
+        net.minecraft.block.Block block = net.minecraftforge.fml.common.registry.ForgeRegistries.BLOCKS.getValue(new ResourceLocation(id));
+        return isLiquid(block);
+    }
+
+    private static boolean isLiquid(net.minecraft.block.Block block) {
+        return block instanceof net.minecraft.block.BlockLiquid || block instanceof net.minecraftforge.fluids.IFluidBlock;
+    }
+
+    /** The first liquid, still or flowing, within 6 blocks and in front of any solid block. */
+    private static Look lookedAtLiquid(EntityPlayerMP player) {
+        net.minecraft.util.math.Vec3d eye = player.getPositionEyes(1.0f);
+        net.minecraft.util.math.Vec3d look = player.getLook(1.0f);
+        net.minecraft.util.math.RayTraceResult solid = solidHit(player);
+        double max = solid != null && solid.typeOfHit == net.minecraft.util.math.RayTraceResult.Type.BLOCK
+                ? eye.distanceTo(solid.hitVec) : 6.0;
+        int[] cell = FluidRay.first(eye.x, eye.y, eye.z, look.x, look.y, look.z, max,
+                (x, y, z) -> liquidIn(player.world, new net.minecraft.util.math.BlockPos(x, y, z)));
+        if (cell == null) {
+            return Look.NONE;
+        }
+        net.minecraft.block.state.IBlockState state = player.world.getBlockState(new net.minecraft.util.math.BlockPos(cell[0], cell[1], cell[2]));
+        net.minecraft.block.Block block = state.getBlock();
+        ResourceLocation key = block.getRegistryName();
+        if (key == null) {
+            return Look.NONE;
+        }
+        net.minecraftforge.fluids.Fluid fluid;
+        if (block instanceof net.minecraftforge.fluids.IFluidBlock forge) {
+            fluid = forge.getFluid();
+        } else {
+            net.minecraft.block.Block still = block == net.minecraft.init.Blocks.FLOWING_WATER ? net.minecraft.init.Blocks.WATER
+                    : block == net.minecraft.init.Blocks.FLOWING_LAVA ? net.minecraft.init.Blocks.LAVA : block;
+            fluid = net.minecraftforge.fluids.FluidRegistry.lookupFluidForBlock(still);
+        }
+        return new Look(key.toString(), block.getMetaFromState(state), () -> null, fluid == null ? null : fluid.getName());
+    }
+
+    /** How much of the block at {@code pos} its liquid fills, or null when it holds none. */
+    private static double[] liquidIn(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {
+        net.minecraft.block.state.IBlockState state = world.getBlockState(pos);
+        net.minecraft.block.Block block = state.getBlock();
+        if (block instanceof net.minecraftforge.fluids.IFluidBlock forge) {
+            // Negative for fluids lighter than air, which fill their block from the top.
+            double full = forge.getFilledPercentage(world, pos);
+            if (world.getBlockState(pos.up()).getBlock() == block && full > 0) {
+                return new double[] {0, 1};
+            }
+            return full >= 0 ? new double[] {0, Math.min(1, full)} : new double[] {Math.max(0, 1 + full), 1};
+        }
+        if (block instanceof net.minecraft.block.BlockLiquid) {
+            if (world.getBlockState(pos.up()).getMaterial() == state.getMaterial()) {
+                return new double[] {0, 1};
+            }
+            return new double[] {0, 1 - net.minecraft.block.BlockLiquid.getLiquidHeightPercent(state.getValue(net.minecraft.block.BlockLiquid.LEVEL))};
+        }
+        return null;
     }
 
     /** What a player is looking at. {@code subject} is the block entity or the entity itself, null when there is none. */

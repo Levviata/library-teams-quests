@@ -439,7 +439,7 @@ public final class BookEditor {
                 s = s.with(key, v);
             }
             case "disable_gui", "drop_book_on_death", "drop_loot_crates", "hide_excluded_quests", "pause_game",
-                    "suppress_all_autoclaiming", "disable_toast" -> {
+                    "suppress_all_autoclaiming", "disable_toast", "verify_on_load" -> {
                 if (!v.equals("true") && !v.equals("false")) {
                     return Result.INVALID;
                 }

@@ -103,14 +103,16 @@ public final class ProgressEngine {
             p.started.put(q.id, now);
             events.add(new ProgressEvent.QuestStarted(q.id));
         }
+        Chapter c = book.chapterOf(q.id);
+        boolean chapterWasDone = c != null && QuestRules.chapterCompleted(p, c);
         p.completed.put(q.id, now);
         p.completionCount.merge(q.id, 1, Integer::sum);
         if (QuestRules.repeatable(book, q) && q.rewards.isEmpty()) {
             p.repeatReadyAt.put(q.id, now + q.repeatCooldown * 1000L);
         }
         events.add(new ProgressEvent.QuestCompleted(q.id));
-        Chapter c = book.chapterOf(q.id);
-        if (c != null && QuestRules.chapterCompleted(p, c)) {
+        // Only the quest that finishes the chapter reports it, not an optional one done afterwards.
+        if (c != null && !chapterWasDone && QuestRules.chapterCompleted(p, c)) {
             events.add(new ProgressEvent.ChapterCompleted(c.id));
         }
     }

@@ -171,6 +171,8 @@ final class QuestText {
             case BLOCK_ENTITY:
             case BLOCK_ENTITY_CLASS:
                 return new ItemStack(net.minecraft.init.Blocks.CHEST);
+            case FLUID:
+                return SelectorScreen.bucketOf(match.startsWith("minecraft:") ? match.substring("minecraft:".length()) : match);
             default:
                 return blockIcon(match);
         }

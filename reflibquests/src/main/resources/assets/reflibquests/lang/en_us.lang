@@ -13,6 +13,7 @@ message.reflibquests.configurator.bound=Configurator bound to %s, %s, %s
 message.reflibquests.configurator.inaccessible=That Task Screen is not loaded or is in another dimension
 message.reflibquests.configurator.missing=There is no Task Screen there any more
 reflibquests.key.search=Search
+reflibquests.key.cycle_pinned_tracker=Cycle Pinned Tracker
 reflibquests.key.preferences=Player Preferences
 reflibquests.key.recenter=Recenter Chapter
 reflibquests.key.zoom_in=Zoom In

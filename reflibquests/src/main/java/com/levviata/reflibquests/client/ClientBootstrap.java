@@ -169,6 +169,24 @@ public final class ClientBootstrap {
         if (OPEN.isPressed() && Minecraft.getMinecraft().currentScreen == null) {
             open();
         }
+        cycleTrackerIfPressed();
+    }
+
+    /** A key bound to a mouse button arrives here instead. */
+    @SubscribeEvent
+    public void onMouseKey(InputEvent.MouseInputEvent event) {
+        cycleTrackerIfPressed();
+    }
+
+    private static void cycleTrackerIfPressed() {
+        if (!BookKeys.CYCLE_TRACKER.isPressed()) {
+            return;
+        }
+        ClientPrefs.ensureLoaded();
+        List<String> modes = ClientPrefs.TRACKER_MODES;
+        ClientPrefs.trackerVisibility = modes.get((modes.indexOf(ClientPrefs.trackerVisibility) + 1) % modes.size());
+        ClientPrefs.save();
+        Minecraft.getMinecraft().getToastGui().add(new QuestToast("Pinned Tracker", ClientPrefs.trackerVisibility, null, true));
     }
 
     @SubscribeEvent

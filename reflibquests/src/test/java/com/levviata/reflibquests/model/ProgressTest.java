@@ -68,6 +68,16 @@ class ProgressTest {
     }
 
     @Test
+    void aChapterIsReportedCompletedOnlyOnce() {
+        quest("A", check("ta"));
+        quest("B", check("tb")).optional = true;
+        ready();
+        var done = new ProgressEvent.ChapterCompleted("C1");
+        assertTrue(engine.completeTask(team, "ta", 1000).contains(done));
+        assertFalse(engine.completeTask(team, "tb", 2000).contains(done));
+    }
+
+    @Test
     void aQuestWithoutTasksWaitsForItsDependencies() {
         Quest first = quest("A", check("ta"));
         Quest empty = quest("E");

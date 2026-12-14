@@ -55,6 +55,7 @@ final class ClientPrefs {
     static double pinnedScaling = 0.75;
     static int pinnedXInset = 2;
     static int pinnedYInset = 2;
+    static final java.util.List<String> TRACKER_MODES = java.util.List.of("Quests and Tasks", "Quests only", "Hidden");
     static String trackerVisibility = "Quests and Tasks";
 
     static String fallbackLocale = "";

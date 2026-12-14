@@ -53,7 +53,7 @@ final class PreferencesScreen extends SettingsScreen {
         number("Pinned Panel Scale", false, () -> String.valueOf(ClientPrefs.pinnedScaling), v -> ClientPrefs.pinnedScaling = Math.max(0.25, Math.min(3.0, Double.parseDouble(v)))).defaults("0.75");
         number("Pinned Panel X Offset", true, () -> String.valueOf(ClientPrefs.pinnedXInset), v -> ClientPrefs.pinnedXInset = Integer.parseInt(v)).defaults("2");
         number("Pinned Panel Y Offset", true, () -> String.valueOf(ClientPrefs.pinnedYInset), v -> ClientPrefs.pinnedYInset = Integer.parseInt(v)).defaults("2");
-        choice("Pinned Tracker Visibility", List.of("Quests and Tasks", "Quests only", "Hidden"), () -> ClientPrefs.trackerVisibility, v -> ClientPrefs.trackerVisibility = v).defaults("Quests and Tasks");
+        choice("Pinned Tracker Visibility", ClientPrefs.TRACKER_MODES, () -> ClientPrefs.trackerVisibility, v -> ClientPrefs.trackerVisibility = v).defaults("Quests and Tasks");
         section("Translations");
         text("Fallback Locale", () -> ClientPrefs.fallbackLocale, v -> ClientPrefs.fallbackLocale = v).tip("Not used yet.");
         bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("Not used yet.").defaults("true");

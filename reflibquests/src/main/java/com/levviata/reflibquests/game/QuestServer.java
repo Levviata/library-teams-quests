@@ -40,6 +40,7 @@ import com.levviata.reflibquests.io.QuestBackup;
 import com.levviata.reflibquests.io.UpstreamExporter;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.io.UpstreamImporter;
+import com.levviata.reflibquests.model.DependencyCheck;
 import com.levviata.reflibquests.model.EmergencyStore;
 import com.levviata.reflibquests.model.MatchKind;
 import com.levviata.reflibquests.model.Definitions.Quest;
@@ -158,6 +159,11 @@ public final class QuestServer {
         return inertTasks;
     }
 
+    /** Dependency loops and overlong chains, when the book's Check Dependencies on Load is on. Worked out on each call. */
+    public List<String> dependencyProblems() {
+        return book.settings.getBool("verify_on_load", false) ? DependencyCheck.problems(book) : List.of();
+    }
+
     public File questFolder() {
         File nested = new File(configDir, "quests");
         if (!hasChapters(nested) && hasChapters(configDir)) {
@@ -216,6 +222,9 @@ public final class QuestServer {
         tracker.reloadCadence();
         tracker.rebuild();
         findInertTasks();
+        for (String problem : dependencyProblems()) {
+            ReflibQuestsMod.LOGGER.error("Quest dependency problem: {}", problem);
+        }
         bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
         pins.prune(book);
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
@@ -1171,6 +1180,11 @@ public final class QuestServer {
 
     /** True when a block or entity name is not registered; {@code minecraft:air} counts as present for interactions (any block). */
     private boolean registryMissing(MatchKind kind, String name, boolean airIsAny) {
+        if (kind == MatchKind.FLUID) {
+            net.minecraftforge.fluids.Fluid fluid = net.minecraftforge.fluids.FluidRegistry.getFluid(TaskTracker.fluidName(name));
+            // A fluid with no block can never be looked at.
+            return fluid == null || !fluid.canBePlacedInWorld();
+        }
         if (kind != MatchKind.BLOCK && kind != MatchKind.ENTITY) {
             return false;
         }
