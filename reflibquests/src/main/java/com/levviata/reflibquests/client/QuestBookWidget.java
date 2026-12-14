@@ -2613,7 +2613,7 @@ final class QuestBookWidget extends Widget {
             DataNode.Compound points = DataNode.Compound.empty();
             for (Map.Entry<String, SliderPath> e : bezierPaths.entrySet()) {
                 DepPath spec = e.getValue().toSpec();
-                if (!spec.isStraight()) {
+                if (!spec.isDefault()) {
                     points = points.with(e.getKey(), spec.toNode());
                 }
             }
@@ -2797,16 +2797,17 @@ final class QuestBookWidget extends Widget {
             headSelected |= p.index() == 0;
             removable |= path != null && !path.isEnd(p.index());
         }
+        boolean typable = pathSelection.stream().anyMatch(p -> bezierPaths.containsKey(p.dep()) && bezierPaths.get(p.dep()).isTypable(p.index()));
         CurveType[] types = SliderPath.EDITOR_TYPES;
         for (int i = 0; i < types.length; i++) {
             final CurveType type = types[i];
-            if (type == null && headSelected) {
+            if (!typable || type == null && headSelected) {
                 continue;
             }
             boolean all = true;
             for (PathPoint p : pathSelection) {
                 SliderPath path = bezierPaths.get(p.dep());
-                all &= path != null && path.type(p.index()) == type;
+                all &= path != null && (!path.isTypable(p.index()) || path.type(p.index()) == type);
             }
             MenuItem item = new MenuItem((all ? "> " : "") + (type == null ? "Inherit" : type.label()), "Alt+" + (i + 1), "", false,
                     () -> setSelectedPointType(type));
@@ -2917,7 +2918,7 @@ final class QuestBookWidget extends Widget {
                 boolean hovered = point.equals(hover);
                 int hx = (int) v.screenX(path.x(i) * GRID);
                 int hy = (int) v.screenY(path.y(i) * GRID);
-                int colour = pieceColour(path.type(i));
+                int colour = path.isTypable(i) ? pieceColour(path.type(i)) : 0xFFBBBBBB;
                 if (selected) {
                     rect(hx - 7, hy - 7, 15, 15, 0xFFFFFFFF);
                 }
@@ -2927,7 +2928,8 @@ final class QuestBookWidget extends Widget {
         }
         if (hover != null) {
             SliderPath path = bezierPaths.get(hover.dep());
-            String label = path.type(hover.index()) == null ? "Inherit" : path.type(hover.index()).label();
+            String label = !path.isTypable(hover.index()) ? "End point"
+                    : path.type(hover.index()) == null ? "Inherit" : path.type(hover.index()).label();
             fr.drawStringWithShadow(label, (int) v.screenX(path.x(hover.index()) * GRID) + 10, (int) v.screenY(path.y(hover.index()) * GRID) - 4, 0xFFFFFF);
         }
         String hint = "Line Editing | [Enter] Accept | [Esc] Cancel";

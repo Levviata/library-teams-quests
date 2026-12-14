@@ -15,6 +15,7 @@ import javax.imageio.ImageIO;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.gui.inventory.GuiContainerCreative;
@@ -23,6 +24,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
@@ -56,6 +58,10 @@ final class InventoryBookButton {
     private int cachedFactor = 1;
     private int cachedX = MARGIN;
     private int cachedY = MARGIN;
+    /** Whether the player has left the button where it starts, the top left corner. */
+    private boolean atDefault = true;
+    /** FTB Library's sidebar on the open inventory screen; null when there is none. */
+    private GuiButton ftbSidebar;
 
     private void refresh(Minecraft mc) {
         ClientPrefs.ensureLoaded();
@@ -66,10 +72,64 @@ final class InventoryBookButton {
         double[] f = ClientPrefs.bookButtonAt(cachedFactor);
         cachedX = MARGIN + (int) Math.round(f[0] * Math.max(0, cachedWidth - SIZE - 2 * MARGIN));
         cachedY = MARGIN + (int) Math.round(f[1] * Math.max(0, cachedHeight - SIZE - 2 * MARGIN));
+        atDefault = f[0] == 0 && f[1] == 0;
     }
 
     private int[] position() {
-        return new int[] {cachedX, cachedY};
+        // FTB Library puts its buttons in the top left corner, so the default place moves out of their way.
+        int[] beside = atDefault ? besideFtbButtons() : null;
+        return beside != null ? beside : new int[] {cachedX, cachedY};
+    }
+
+    /**
+     * Right under the FTB Quests button; below all of FTB Library's buttons in that column when that cell is taken, and below them
+     * in the first column when there is no FTB Quests button. Null when there are no FTB buttons. FTB Library is not a
+     * dependency and its sidebar classes are private, hence the reflection. It lays the buttons out while drawing them.
+     */
+    private int[] besideFtbButtons() {
+        if (ftbSidebar == null) {
+            return null;
+        }
+        try {
+            List<int[]> cells = new ArrayList<>();
+            int[] quests = null;
+            for (Object entry : (List<?>) field(ftbSidebar, "buttons")) {
+                int[] cell = {(Integer) field(entry, "x"), (Integer) field(entry, "y")};
+                cells.add(cell);
+                if ("ftbquests:quests".equals(String.valueOf(field(field(entry, "button"), "id")))) {
+                    quests = cell;
+                }
+            }
+            if (cells.isEmpty()) {
+                return null;
+            }
+            int column = Integer.MAX_VALUE;
+            int bottom = 0;
+            for (int[] c : cells) {
+                column = Math.min(column, c[0]);
+                bottom = Math.max(bottom, c[1]);
+            }
+            if (quests != null) {
+                column = quests[0];
+                boolean taken = false;
+                for (int[] c : cells) {
+                    taken |= c[0] == quests[0] && c[1] == quests[1] + 17;
+                }
+                if (!taken) {
+                    bottom = quests[1];
+                }
+            }
+            // FTB's buttons are 16 wide on a 17 grid; ours draws its icon one pixel inside its box.
+            return new int[] {column - 1, bottom + 17 - 1};
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field f = owner.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(owner);
     }
 
     private void place(Minecraft mc, int x, int y) {
@@ -240,9 +300,15 @@ final class InventoryBookButton {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onInit(GuiScreenEvent.InitGuiEvent.Post event) {
         if (supports(event.getGui())) {
+            ftbSidebar = null;
+            for (GuiButton b : event.getButtonList()) {
+                if (b.getClass().getName().equals("com.feed_the_beast.ftblib.client.FTBLibClientEventHandler$GuiButtonSidebarGroup")) {
+                    ftbSidebar = b;
+                }
+            }
             refresh(Minecraft.getMinecraft());
         }
     }

@@ -155,11 +155,12 @@ class SliderPathTest {
     }
 
     @Test
-    void theLastPointIsNotSelectableAndNothingChangesItsType() {
+    void theLastPointIsSelectableButNothingChangesItsType() {
         SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(2, 1, null));
         assertTrue(p.isSelectable(0));
         assertTrue(p.isSelectable(1));
-        assertFalse(p.isSelectable(2));
+        assertTrue(p.isSelectable(2));
+        assertFalse(p.isTypable(2));
         assertFalse(p.setType(Set.of(2), CurveType.BEZIER));
         assertNull(p.type(2));
     }
@@ -228,14 +229,14 @@ class SliderPathTest {
     }
 
     @Test
-    void movingASelectionKeepsTheEndsOnTheirQuests() {
+    void movingASelectionMovesEverySelectedPointEndsIncluded() {
         SliderPath p = path(CurveType.LINEAR, 0, 0, 4, 0, new Pt(1, 1, null), new Pt(2, 1, null));
         p.moveSelected(Set.of(0, 1, 3), 0.5, -1);
-        assertEquals(0, p.x(0), 1e-9);
+        assertEquals(0.5, p.x(0), 1e-9);
         assertEquals(1.5, p.x(1), 1e-9);
         assertEquals(0.0, p.y(1), 1e-9);
         assertEquals(2.0, p.x(2), 1e-9);
-        assertEquals(4, p.x(3), 1e-9);
+        assertEquals(4.5, p.x(3), 1e-9);
     }
 
     @Test
@@ -244,7 +245,7 @@ class SliderPathTest {
         p.setEnds(10, 10, 20, 30);
         assertEquals(10, p.x(0), 1e-9);
         assertEquals(30, p.y(2), 1e-9);
-        // The saved form does not hold the ends.
+        // The saved form holds the ends as offsets, not as control points.
         assertEquals(1, p.toSpec().inner().size());
     }
 
@@ -276,5 +277,19 @@ class SliderPathTest {
                 .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", 1.0).with("y", 1.0).with("type", "wavy"))))));
         assertNull(DepPath.fromNode(DataNode.Compound.empty().with("head", "linear")
                 .with("points", new DataNode.Lst(List.of(DataNode.Compound.empty().with("x", 1e9).with("y", 1.0))))));
+    }
+
+    @Test
+    void movedEndsFollowTheirQuestsAndAreSaved() {
+        SliderPath p = new SliderPath(DepPath.straight(), 0, 0, 10, 0);
+        p.moveSelected(List.of(0, 1), 1, 2);
+        DepPath spec = p.toSpec();
+        assertFalse(spec.isDefault());
+        assertEquals(spec, DepPath.fromNode(spec.toNode()));
+        SliderPath moved = new SliderPath(spec, 5, 5, 20, 0);
+        assertEquals(6, moved.x(0), 1e-9);
+        assertEquals(7, moved.y(0), 1e-9);
+        assertEquals(21, moved.x(1), 1e-9);
+        assertEquals(2, moved.y(1), 1e-9);
     }
 }

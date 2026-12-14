@@ -726,7 +726,7 @@ public final class BookEditor {
             if (path == null || !q.dependencies.contains(e.getKey())) {
                 return Result.INVALID;
             }
-            if (!path.isStraight()) {
+            if (!path.isDefault()) {
                 next.put(e.getKey(), path);
             }
         }

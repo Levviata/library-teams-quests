@@ -18,8 +18,8 @@ import java.util.TreeSet;
 /**
  * The line from a dependency to the quest that needs it, as a list of control points that is being edited.
  *
- * <p>The first control point (index 0) sits on the dependency and the last one on the quest. They follow the quests and cannot be
- * moved or removed; lazer's slider can move its head and change its length, a line between two quests cannot. The type of the
+ * <p>The first control point (index 0) sits on the dependency and the last one on the quest. They follow the quests, can be moved
+ * away from them and cannot be removed. The type of the
  * first point is the type of the first segment, so it can be changed but never be "inherit".
  *
  * <p>The rules, as in lazer: a point with a type starts a segment of that type that runs up to the next point with a type (that
@@ -49,34 +49,49 @@ public final class SliderPath {
     }
 
     private final List<Point> points = new ArrayList<>();
+    private double headX;
+    private double headY;
+    private double tailX;
+    private double tailY;
 
     /** A path from the saved form, between the dependency at (hx, hy) and the quest at (tx, ty). */
     public SliderPath(DepPath spec, double hx, double hy, double tx, double ty) {
-        points.add(new Point(hx, hy, spec.head()));
+        headX = hx;
+        headY = hy;
+        tailX = tx;
+        tailY = ty;
+        points.add(new Point(hx + spec.from().x(), hy + spec.from().y(), spec.head()));
         for (DepPath.Pt p : spec.inner()) {
             points.add(new Point(p.x(), p.y(), p.type()));
         }
-        points.add(new Point(tx, ty, null));
+        points.add(new Point(tx + spec.to().x(), ty + spec.to().y(), null));
     }
 
-    /** Moves the first and the last point to where the two quests are. */
+    /** Tells the path where the two quests are now; the first and the last point move with them. */
     public void setEnds(double hx, double hy, double tx, double ty) {
         Point head = points.get(0);
-        head.x = hx;
-        head.y = hy;
+        head.x += hx - headX;
+        head.y += hy - headY;
         Point tail = points.get(points.size() - 1);
-        tail.x = tx;
-        tail.y = ty;
+        tail.x += tx - tailX;
+        tail.y += ty - tailY;
+        headX = hx;
+        headY = hy;
+        tailX = tx;
+        tailY = ty;
     }
 
-    /** The saved form; the two ends are not part of it. */
+    /** The saved form; the two ends are stored relative to their quests. */
     public DepPath toSpec() {
         List<DepPath.Pt> inner = new ArrayList<>();
         for (int i = 1; i < points.size() - 1; i++) {
             Point p = points.get(i);
             inner.add(new DepPath.Pt(p.x, p.y, p.type));
         }
-        return new DepPath(points.get(0).type, inner);
+        Point head = points.get(0);
+        Point tail = points.get(points.size() - 1);
+        return new DepPath(head.type, inner, new DepPath.Offset(head.x - headX, head.y - headY),
+                new DepPath.Offset(tail.x - tailX, tail.y - tailY));
     }
 
     public int size() {
@@ -96,16 +111,18 @@ public final class SliderPath {
         return points.get(i).type;
     }
 
-    /** Whether the point is the first or the last one, which sit on the quests. */
+    /** Whether the point is the first or the last one, which belong to the quests. */
     public boolean isEnd(int i) {
         return i == 0 || i == points.size() - 1;
     }
 
-    /**
-     * Whether the point can be selected: every point but the last one. The last one is the quest itself and has no type of its
-     * own; the first one can be selected to change the type of the first segment.
-     */
+    /** Whether the point can be selected and dragged, which every point can. */
     public boolean isSelectable(int i) {
+        return i >= 0 && i < points.size();
+    }
+
+    /** Whether the point has a type to change: every point but the last one, which starts no segment. */
+    public boolean isTypable(int i) {
         return i >= 0 && i < points.size() - 1;
     }
 
@@ -248,7 +265,7 @@ public final class SliderPath {
         }
         CurveType[] before = types();
         for (int index : new TreeSet<>(selected)) {
-            if (!isSelectable(index)) {
+            if (!isTypable(index)) {
                 continue;
             }
             List<Integer> segment = pointsInSegment(index);
@@ -270,7 +287,7 @@ public final class SliderPath {
      * the point really has it. The first point has no "inherit". Returns whether the type changed.
      */
     public boolean cycleType(int index, boolean backwards) {
-        if (!isSelectable(index)) {
+        if (!isTypable(index)) {
             return false;
         }
         List<CurveType> valid = new ArrayList<>(Arrays.asList(EDITOR_TYPES));
@@ -366,13 +383,13 @@ public final class SliderPath {
     }
 
     /**
-     * Adds (dx, dy) to the position of every point of the selection. The two ends do not move. Callers move from the positions
+     * Adds (dx, dy) to the position of every point of the selection. Callers move from the positions
      * the drag started with, so they build the path again from its saved form for every step and then call
      * {@link #ensureValidPathTypes()}, which is how lazer keeps the types of the drag's start while dragging.
      */
     public void moveSelected(Collection<Integer> selected, double dx, double dy) {
         for (int index : selected) {
-            if (!isEnd(index) && index < points.size()) {
+            if (index >= 0 && index < points.size()) {
                 points.get(index).x += dx;
                 points.get(index).y += dy;
             }
