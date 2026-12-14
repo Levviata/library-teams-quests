@@ -28,7 +28,7 @@ import com.levviata.reflibquests.model.Definitions.WeightedReward;
 
 public final class RewardGranter {
 
-    public enum Result { GRANTED, NEEDS_CHOICE, UNSUPPORTED, FAILED }
+    public enum Result { GRANTED, NEEDS_CHOICE, UNSUPPORTED, FAILED, QUEUED }
 
     private static final Random RANDOM = new Random();
 

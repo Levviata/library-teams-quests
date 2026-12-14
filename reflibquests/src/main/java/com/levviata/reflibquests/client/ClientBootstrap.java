@@ -105,6 +105,28 @@ public final class ClientBootstrap {
         openNextTick = true;
     }
 
+    /** The quest or chapter the next opening of the book goes to; empty for where it was left. */
+    private static String openFocus = "";
+
+    public static void requestOpen(String focus) {
+        openFocus = focus;
+        openNextTick = true;
+    }
+
+    /** While paused, a reward marked claimed is being held, not received. */
+    private static boolean progressionPaused;
+
+    public static void setProgressionPaused(boolean paused) {
+        progressionPaused = paused;
+    }
+
+    /** Drops what was worked out about shown items, so it is worked out again. */
+    public static void clearDisplayCache() {
+        QuestText.clearDisplayCache();
+        TableTip.clearDisplayCache();
+        QuestBookWidget.clearDisplayCache();
+    }
+
     @SubscribeEvent
     public void onModels(net.minecraftforge.client.event.ModelRegistryEvent event) {
         net.minecraftforge.client.model.ModelLoader.setCustomModelResourceLocation(com.levviata.reflibquests.ReflibQuestsMod.LOOT_CRATE, 0,
@@ -119,6 +141,9 @@ public final class ClientBootstrap {
 
     static void open() {
         Minecraft mc = Minecraft.getMinecraft();
+        // Used once, whether or not the book may be opened now.
+        String focus = openFocus;
+        openFocus = "";
         if (!ClientQuests.ready()) {
             if (mc.player != null) {
                 mc.player.sendMessage(new TextComponentString("[Quests] No quest book from the server. Is Reflib Quests installed there?"));
@@ -135,6 +160,7 @@ public final class ClientBootstrap {
             mc.getToastGui().add(QuestToast.blocked(lock.isEmpty() ? "Quests locked!" : com.levviata.reflibquests.text.RichText.toSectionCodes(lock)));
             return;
         }
+        QuestBookWidget.focusOnOpen(focus);
         mc.displayGuiScreen(new QuestScreen());
     }
 
@@ -236,7 +262,7 @@ public final class ClientBootstrap {
                 if (!p.isClaimed(rw.id(), me)) {
                     CLAIMED_SEEN.remove(rw.id());
                 }
-                if (p.isClaimed(rw.id(), me) && CLAIMED_SEEN.add(rw.id()) && !quiet && !QuestText.silentReward(book, rw)) {
+                if (p.isClaimed(rw.id(), me) && CLAIMED_SEEN.add(rw.id()) && !quiet && !progressionPaused && !QuestText.silentReward(book, rw)) {
                     String text = rw.type().equals("xp") ? "XP: \u00a7a+" + Math.max(1, rw.params().getInt("xp", 1)) : QuestText.reward(rw);
                     net.minecraft.item.ItemStack icon = rw.type().startsWith("xp")
                             ? new net.minecraft.item.ItemStack(net.minecraft.init.Items.EXPERIENCE_BOTTLE)
@@ -250,6 +276,7 @@ public final class ClientBootstrap {
     @SubscribeEvent
     public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         ClientQuests.clear();
+        progressionPaused = false;
         WAS_DONE.clear();
         DONE_AT.clear();
         autoShown = List.of();

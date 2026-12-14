@@ -102,6 +102,10 @@ final class TableTip {
 
     private static final Map<Reward, Named> NAMES = new IdentityHashMap<>();
 
+    static void clearDisplayCache() {
+        NAMES.clear();
+    }
+
     /** The reward's name as its item shows it, in the item's own color, behind the amount; other rewards keep their plain text. */
     private static Named named(Reward rw) {
         if (NAMES.size() > 400) {

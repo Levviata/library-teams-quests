@@ -219,6 +219,10 @@ final class QuestText {
     private static final java.util.IdentityHashMap<DataNode, java.util.List<ItemResolver.Resolved>> SETS = new java.util.IdentityHashMap<>();
     private static int setsVersion = -1;
 
+    static void clearDisplayCache() {
+        SETS.clear();
+    }
+
     static java.util.List<ItemResolver.Resolved> setOf(@Nullable DataNode spec) {
         if (spec == null) {
             return java.util.List.of();

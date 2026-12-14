@@ -46,6 +46,9 @@ import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.PinStore;
+import com.levviata.reflibquests.model.PlayerTags;
+import com.levviata.reflibquests.model.ChangeProgress;
+import com.levviata.reflibquests.model.RewardQueue;
 import com.levviata.reflibquests.model.ProgressCodec;
 import com.levviata.reflibquests.model.ProgressEngine;
 import com.levviata.reflibquests.model.ProgressEvent;
@@ -84,6 +87,9 @@ public final class QuestServer {
     private final List<String> inertTasks = new ArrayList<>();
 
     private final Teams.ChangeListener teamListener;
+    /** Everything about a player that has to last; see {@link PlayerTags}. */
+    private final PlayerTags tags;
+    private final RewardQueue held;
 
     private QuestServer(MinecraftServer server) {
         this.server = server;
@@ -91,9 +97,12 @@ public final class QuestServer {
             EntityPlayerMP p = server.getPlayerList().getPlayerByUUID(player);
             if (p != null) {
                 QuestNet.sendProgress(p, Gz.pack(ProgressCodec.write(progressOf(p))));
+                deliverHeld(p);
             }
         });
         this.configDir = new File(server.getDataDirectory(), "config/reflibquests");
+        this.tags = new PlayerTags(dataDir().toPath().resolve("players"), ReflibQuestsMod.LOGGER::error);
+        this.held = new RewardQueue(tags);
     }
 
     @Nullable
@@ -220,9 +229,12 @@ public final class QuestServer {
             bookBytesStale = false;
         }
         QuestNet.sendBook(player, bookBytes);
+        // Ahead of the progress, so that held rewards are not announced as collected.
+        QuestNet.sendPaused(player, isProgressionPaused(player.getUniqueID()));
         QuestNet.sendProgress(player, Gz.pack(ProgressCodec.write(progressOf(player))));
         QuestNet.sendPins(player, pins.pinsOf(player.getUniqueID()));
         sendEmergency(player);
+        migrateEditMode(player);
         sendPerms(player);
         sendHistory(player);
     }
@@ -256,17 +268,42 @@ public final class QuestServer {
         }
     }
 
-    private static final String EDIT_MODE_TAG = "reflibquests_editing_mode";
+    private static final String EDIT_MODE_TAG = "editing_mode";
+    private static final String PAUSED_TAG = "progression_paused";
+    /** Where edit mode was kept before {@link PlayerTags}: in the player entity's own data. */
+    private static final String OLD_EDIT_MODE_TAG = "reflibquests_editing_mode";
 
-    private static boolean storedEditMode(EntityPlayerMP player) {
-        return player.getEntityData().getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG).getBoolean(EDIT_MODE_TAG);
+    private boolean storedEditMode(EntityPlayerMP player) {
+        return tags.getBool(player.getUniqueID(), EDIT_MODE_TAG);
     }
 
-    private static void storeEditMode(EntityPlayerMP player, boolean on) {
-        net.minecraft.nbt.NBTTagCompound data = player.getEntityData();
-        net.minecraft.nbt.NBTTagCompound kept = data.getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG);
-        kept.setBoolean(EDIT_MODE_TAG, on);
-        data.setTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG, kept);
+    private void storeEditMode(EntityPlayerMP player, boolean on) {
+        tags.setBool(player.getUniqueID(), EDIT_MODE_TAG, on);
+    }
+
+    /** Moves edit mode saved by an earlier version into the player's tags. The old value is only removed once written. */
+    private void migrateEditMode(EntityPlayerMP player) {
+        net.minecraft.nbt.NBTTagCompound kept = player.getEntityData().getCompoundTag(net.minecraft.entity.player.EntityPlayer.PERSISTED_NBT_TAG);
+        if (!kept.hasKey(OLD_EDIT_MODE_TAG)) {
+            return;
+        }
+        UUID id = player.getUniqueID();
+        if (tags.has(id, EDIT_MODE_TAG) || tags.setBool(id, EDIT_MODE_TAG, kept.getBoolean(OLD_EDIT_MODE_TAG))) {
+            kept.removeTag(OLD_EDIT_MODE_TAG);
+        }
+    }
+
+    public boolean isProgressionPaused(UUID player) {
+        return tags.getBool(player, PAUSED_TAG);
+    }
+
+    /** While paused a player makes no progress and their rewards are held; unpausing hands those over. */
+    public void setProgressionPaused(EntityPlayerMP player, boolean paused) {
+        tags.setBool(player.getUniqueID(), PAUSED_TAG, paused);
+        QuestNet.sendPaused(player, paused);
+        if (!paused) {
+            deliverHeld(player);
+        }
     }
 
     /** Whether the player may edit right now: they have the permission and turned edit mode on. The server decides, not the client. */
@@ -330,7 +367,7 @@ public final class QuestServer {
             TeamProgress team = progressOf(player);
             long now = System.currentTimeMillis();
             for (com.levviata.reflibquests.model.Definitions.Quest cq : new java.util.ArrayList<>(book.allQuests())) {
-                apply(team, op.equals("complete_quest") ? engine.forceComplete(team, cq.id, now, true) : engine.resetQuest(team, cq.id));
+                apply(team, op.equals("complete_quest") ? engine.forceComplete(team, cq.id, now, true) : resetQuest(team, cq.id));
             }
             ReflibQuestsMod.LOGGER.info("{} ran {} on the whole book", player.getName(), op);
             return;
@@ -344,7 +381,7 @@ public final class QuestServer {
             TeamProgress team = progressOf(player);
             long now = System.currentTimeMillis();
             for (com.levviata.reflibquests.model.Definitions.Quest cq : new java.util.ArrayList<>(ch.quests)) {
-                apply(team, op.equals("complete_quest") ? engine.forceComplete(team, cq.id, now, args.getBool("deps", false)) : engine.resetQuest(team, cq.id));
+                apply(team, op.equals("complete_quest") ? engine.forceComplete(team, cq.id, now, args.getBool("deps", false)) : resetQuest(team, cq.id));
             }
             ReflibQuestsMod.LOGGER.info("{} ran {} on chapter {}", player.getName(), op, ch.id);
             return;
@@ -357,7 +394,7 @@ public final class QuestServer {
             }
             TeamProgress team = progressOf(player);
             long now = System.currentTimeMillis();
-            apply(team, op.equals("complete_quest") ? engine.forceComplete(team, questId, now, args.getBool("deps", false)) : engine.resetQuest(team, questId));
+            apply(team, op.equals("complete_quest") ? engine.forceComplete(team, questId, now, args.getBool("deps", false)) : resetQuest(team, questId));
             ReflibQuestsMod.LOGGER.info("{} ran {} on {}", player.getName(), op, questId);
             return;
         }
@@ -383,6 +420,7 @@ public final class QuestServer {
             if (engine.resetReward(team, rewardId)) {
                 markDirty(team.teamId());
             }
+            held.cancel(team.teamId(), java.util.Set.of(rewardId));
             ReflibQuestsMod.LOGGER.info("{} ran {} on reward {}", player.getName(), op, rewardId);
             return;
         }
@@ -936,6 +974,9 @@ public final class QuestServer {
             return;
         }
         switch (claim(player, reward, choice)) {
+            case QUEUED:
+                QuestNet.sendToast(player, "Reward held", "You get it when your progression is unpaused");
+                break;
             case NEEDS_CHOICE:
                 player.sendMessage(new TextComponentString("[Quests] Pick one of the options."));
                 break;
@@ -960,7 +1001,7 @@ public final class QuestServer {
             for (Reward r : q.rewards) {
                 if (!r.type().equals("choice") && !r.params().getBool("exclude_from_claim_all", false)
                         && engine.canClaim(team, player.getUniqueID(), r)
-                        && claim(player, r, -1) == RewardGranter.Result.GRANTED) {
+                        && claimed(claim(player, r, -1))) {
                     claimed++;
                 }
             }
@@ -968,8 +1009,15 @@ public final class QuestServer {
         return claimed;
     }
 
+    private static boolean claimed(RewardGranter.Result result) {
+        return result == RewardGranter.Result.GRANTED || result == RewardGranter.Result.QUEUED;
+    }
+
     public void handleClaimAll(EntityPlayerMP player) {
-        claimAll(player);
+        int count = claimAll(player);
+        if (count > 0 && isProgressionPaused(player.getUniqueID())) {
+            QuestNet.sendToast(player, "Rewards held", count + " reward(s) wait until your progression is unpaused");
+        }
     }
 
     public void handleCheck(EntityPlayerMP player, String taskId) {
@@ -1237,6 +1285,7 @@ public final class QuestServer {
         if (emergency.isDirty()) {
             saveEmergency();
         }
+        tags.saveUnsaved();
     }
 
     public void saveAll() {
@@ -1272,12 +1321,19 @@ public final class QuestServer {
         return out;
     }
 
+    /** Progress a player makes; ignored while their progression is paused. */
     public void setTaskProgress(EntityPlayerMP player, Task task, long value) {
+        if (isProgressionPaused(player.getUniqueID())) {
+            return;
+        }
         TeamProgress team = progressOf(player);
         apply(team, engine.setTaskProgress(team, task.id(), value, System.currentTimeMillis()));
     }
 
     public void addTaskProgress(EntityPlayerMP player, Task task, long delta) {
+        if (isProgressionPaused(player.getUniqueID())) {
+            return;
+        }
         TeamProgress team = progressOf(player);
         apply(team, engine.addTaskProgress(team, task.id(), delta, System.currentTimeMillis()));
     }
@@ -1319,8 +1375,16 @@ public final class QuestServer {
         }
         for (Reward r : q.rewards) {
             if (autoClaims(r)) {
+                // Those who can receive now go first, so a team reward isn't held for someone who is paused.
                 for (EntityPlayerMP p : onlineMembers(team.teamId())) {
-                    claim(p, r, -1);
+                    if (!isProgressionPaused(p.getUniqueID())) {
+                        claim(p, r, -1);
+                    }
+                }
+                for (UUID member : Teams.get().membersOf(team.teamId())) {
+                    if (isProgressionPaused(member) && engine.canClaim(team, member, r) && rewards.precheck(r, -1) == null) {
+                        hold(team, member, r, -1);
+                    }
                 }
             }
         }
@@ -1335,6 +1399,10 @@ public final class QuestServer {
         if (early != null) {
             return early;
         }
+        if (isProgressionPaused(player.getUniqueID())) {
+            hold(team, player.getUniqueID(), reward, choice);
+            return RewardGranter.Result.QUEUED;
+        }
         if (MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(team.teamId(), player, reward))) {
             return RewardGranter.Result.FAILED;
         }
@@ -1344,6 +1412,116 @@ public final class QuestServer {
             markDirty(team.teamId());
         }
         return result;
+    }
+
+    /** Marks the reward claimed and queues it for this player, so it can't be claimed twice while it waits. */
+    private void hold(TeamProgress team, UUID player, Reward reward, int choice) {
+        engine.claim(team, player, reward, System.currentTimeMillis());
+        held.add(player, new RewardQueue.Held(team.teamId(), reward.id(), choice));
+        markDirty(team.teamId());
+        // The queue is already on disk, so the claim has to be too.
+        save(team.teamId());
+    }
+
+    /**
+     * Gives a player what was held for them in the team they are in now. Rewards earned in another team stay queued.
+     * One that cannot be given stays queued and is tried again the next time.
+     */
+    public void deliverHeld(EntityPlayerMP player) {
+        UUID id = player.getUniqueID();
+        if (isProgressionPaused(id) || !player.isEntityAlive()) {
+            return;
+        }
+        UUID teamId = teamIdOf(id);
+        int given = 0;
+        for (RewardQueue.Held entry : held.of(id, teamId)) {
+            // A command reward may have paused the player again.
+            if (isProgressionPaused(id)) {
+                break;
+            }
+            Reward reward = findReward(entry.reward());
+            if (reward == null) {
+                held.remove(id, entry);
+                continue;
+            }
+            TeamProgress team = progressOf(teamId);
+            // Taken out before it is given, so that it can never be given twice.
+            if (engine.isBlocked(team, reward) || !held.remove(id, entry)) {
+                continue;
+            }
+            RewardGranter.Result result = MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(teamId, player, reward))
+                    ? RewardGranter.Result.FAILED : rewards.grant(player, reward, entry.choice());
+            if (result == RewardGranter.Result.GRANTED) {
+                given++;
+            } else if (result == RewardGranter.Result.NEEDS_CHOICE) {
+                // The reward table changed while this waited; the player picks again.
+                engine.unclaim(team, id, reward);
+                markDirty(teamId);
+            } else {
+                held.add(id, entry);
+            }
+        }
+        if (given > 0) {
+            QuestNet.sendToast(player, "Held rewards", given + " reward(s) delivered");
+        }
+    }
+
+    public void deliverHeld(UUID teamId) {
+        for (EntityPlayerMP p : onlineMembers(teamId)) {
+            deliverHeld(p);
+        }
+    }
+
+    /** Resets a quest and forgets the rewards of it that were still held. */
+    List<ProgressEvent> resetQuest(TeamProgress team, String questId) {
+        List<ProgressEvent> events = engine.resetQuest(team, questId);
+        Quest q = book.quest(questId);
+        if (q != null) {
+            java.util.Set<String> ids = new java.util.HashSet<>();
+            for (Reward r : q.rewards) {
+                ids.add(r.id());
+            }
+            held.cancel(team.teamId(), ids);
+        }
+        return events;
+    }
+
+    /** @return false when nothing has that id */
+    boolean changeProgress(UUID teamId, ChangeProgress type, String id) {
+        TeamProgress team = progressOf(teamId);
+        ProgressEngine.Changed changed = engine.change(team, type, id, System.currentTimeMillis());
+        if (changed == null) {
+            return false;
+        }
+        held.cancel(teamId, changed.unclaimed());
+        markDirty(teamId);
+        apply(team, changed.events());
+        return true;
+    }
+
+    boolean hasProgress(UUID teamId) {
+        return teams.containsKey(teamId) || Files.exists(dataDir().toPath().resolve("team-" + teamId + ".snbt"));
+    }
+
+    /** Every team with progress, saved or loaded, and the teams of the players online. */
+    java.util.Set<UUID> allTeams() {
+        java.util.Set<UUID> out = new java.util.LinkedHashSet<>(teams.keySet());
+        for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
+            out.add(teamIdOf(p.getUniqueID()));
+        }
+        String[] names = dataDir().list();
+        if (names != null) {
+            for (String name : names) {
+                if (name.startsWith("team-") && name.endsWith(".snbt")) {
+                    try {
+                        out.add(UUID.fromString(name.substring(5, name.length() - 5)));
+                    } catch (IllegalArgumentException ignored) {
+                        // Not a team file.
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     public void tick(int serverTick) {

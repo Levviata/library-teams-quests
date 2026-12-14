@@ -127,7 +127,16 @@ public final class TaskTracker {
         }
     }
 
+    private static final String PAUSED = "Quest progression is paused.";
+
+    private boolean paused(EntityPlayerMP player) {
+        return quests.isProgressionPaused(player.getUniqueID());
+    }
+
     public void tick(EntityPlayerMP player) {
+        if (paused(player)) {
+            return;
+        }
         tickObservations(player);
         TeamProgress team = quests.progressOf(player);
         int bookDelay = detectionDelay();
@@ -774,6 +783,9 @@ public final class TaskTracker {
     }
 
     public void onCraft(EntityPlayerMP player, ItemStack crafted) {
+        if (paused(player)) {
+            return;
+        }
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
             Task t = e.task();
@@ -822,6 +834,9 @@ public final class TaskTracker {
     }
 
     public String check(EntityPlayerMP player, String taskId) {
+        if (paused(player)) {
+            return PAUSED;
+        }
         Task t = quests.book().task(taskId);
         if (t == null || !t.type().equals("checkmark")) {
             return "No checkmark task '" + taskId + "'.";
@@ -869,6 +884,10 @@ public final class TaskTracker {
 
     /** {@code entry} is the Item List entry to hand in, or -1 for all of them. */
     public String submit(EntityPlayerMP player, String taskId, int entry) {
+        // Checked before anything is taken from the player.
+        if (paused(player)) {
+            return PAUSED;
+        }
         Task t = quests.book().task(taskId);
         if (t != null && t.type().equals("xp")) {
             return submitExperience(player, t);

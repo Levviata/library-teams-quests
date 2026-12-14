@@ -95,6 +95,7 @@ public class ReflibQuestsMod {
         QuestServer qs = QuestServer.get();
         if (qs != null && event.player instanceof EntityPlayerMP) {
             qs.syncPlayer((EntityPlayerMP) event.player);
+            qs.deliverHeld((EntityPlayerMP) event.player);
         }
     }
 
@@ -175,6 +176,10 @@ public class ReflibQuestsMod {
 
     @SubscribeEvent
     public void onRespawn(net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerRespawnEvent event) {
+        QuestServer qs = QuestServer.get();
+        if (qs != null && event.player instanceof EntityPlayerMP) {
+            qs.deliverHeld((EntityPlayerMP) event.player);
+        }
         java.util.List<net.minecraft.item.ItemStack> kept = KEPT_BOOKS.remove(event.player.getUniqueID());
         if (kept != null) {
             for (net.minecraft.item.ItemStack stack : kept) {

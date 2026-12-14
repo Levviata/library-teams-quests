@@ -510,4 +510,35 @@ class ProgressTest {
         engine.setTaskProgress(team, "TA", 1, 1);
         assertTrue(QuestRules.chapterCompleted(team, chapter));
     }
+
+    @Test
+    void changeProgressFollowsDependenciesOnlyWhenAsked() {
+        quest("A", check("ta"));
+        quest("B", check("tb")).dependencies.add("A");
+        ready();
+        engine.change(team, ChangeProgress.COMPLETE, "B", 1000);
+        assertFalse(team.isCompleted("B"), "it still waits for A");
+        assertFalse(team.isCompleted("A"));
+        engine.change(team, ChangeProgress.COMPLETE_DEPS, "B", 1000);
+        assertTrue(team.isCompleted("A") && team.isCompleted("B"));
+        engine.change(team, ChangeProgress.RESET, "B", 1000);
+        assertTrue(team.isCompleted("A"));
+        engine.change(team, ChangeProgress.RESET_DEPS, "B", 1000);
+        assertFalse(team.isCompleted("A"));
+    }
+
+    @Test
+    void changeProgressTakesTheBookAChapterOrATask() {
+        quest("A", check("ta"));
+        quest("B", check("tb"));
+        ready();
+        engine.change(team, ChangeProgress.COMPLETE, "C1", 1000);
+        assertTrue(team.isCompleted("A") && team.isCompleted("B"));
+        engine.change(team, ChangeProgress.RESET, "ta", 1000);
+        assertFalse(team.isCompleted("A"));
+        assertTrue(team.isCompleted("B"));
+        engine.change(team, ChangeProgress.RESET, "", 1000);
+        assertFalse(team.isCompleted("B"));
+        assertNull(engine.change(team, ChangeProgress.RESET, "nothing", 1000));
+    }
 }

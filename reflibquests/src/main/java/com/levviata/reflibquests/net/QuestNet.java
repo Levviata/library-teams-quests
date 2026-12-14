@@ -27,6 +27,9 @@ public final class QuestNet {
         channel = ReflibChannel.create("reflibquests", "1")
                 .register(SyncBook.class, Side.CLIENT, (m, c) -> ClientQuests.onBook(m.data))
                 .register(SyncProgress.class, Side.CLIENT, (m, c) -> ClientQuests.onProgress(m.data))
+                .register(OpenBook.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.requestOpen(m.focus))
+                .register(SyncPaused.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.setProgressionPaused(m.paused))
+                .register(ClearDisplayCache.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.clearDisplayCache())
                 .register(ClaimReward.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -176,6 +179,69 @@ public final class QuestNet {
             ok = buf.readBoolean();
             detail = buf.readString(1000);
         }
+    }
+
+    /** Opens the book on the player's client, at a quest or chapter when {@code focus} names one. */
+    public static void openBook(EntityPlayerMP player, String focus) {
+        channel.sendTo(new OpenBook(focus), player);
+    }
+
+    public static final class OpenBook implements ReflibMessage {
+        String focus = "";
+
+        public OpenBook() {}
+
+        OpenBook(String focus) {
+            this.focus = focus;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeString(focus);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            focus = buf.readString(256);
+        }
+    }
+
+    public static void sendPaused(EntityPlayerMP player, boolean paused) {
+        channel.sendTo(new SyncPaused(paused), player);
+    }
+
+    public static final class SyncPaused implements ReflibMessage {
+        boolean paused;
+
+        public SyncPaused() {}
+
+        SyncPaused(boolean paused) {
+            this.paused = paused;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeBoolean(paused);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            paused = buf.readBoolean();
+        }
+    }
+
+    public static void clearDisplayCache(EntityPlayerMP player) {
+        channel.sendTo(new ClearDisplayCache(), player);
+    }
+
+    public static final class ClearDisplayCache implements ReflibMessage {
+        public ClearDisplayCache() {}
+
+        @Override
+        public void write(PacketBuffer buf) {}
+
+        @Override
+        public void read(PacketBuffer buf) {}
     }
 
     public static void sendToast(EntityPlayerMP player, String title, String text) {

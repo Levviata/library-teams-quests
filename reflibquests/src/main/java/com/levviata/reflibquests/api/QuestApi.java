@@ -23,7 +23,7 @@ public final class QuestApi {
     public static boolean setProgress(EntityPlayerMP player, String taskId, long value) {
         QuestServer server = QuestServer.get();
         Task task = task(server, taskId);
-        if (task == null) {
+        if (task == null || server.isProgressionPaused(player.getUniqueID())) {
             return false;
         }
         Quest quest = server.book().questOfTask(taskId);

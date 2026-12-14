@@ -242,7 +242,74 @@ public final class ProgressEngine {
         if (q == null || !p.isCompleted(q.id) || p.isClaimed(reward.id(), player)) {
             return false;
         }
-        return !p.areRewardsBlocked() || q.ignoreRewardBlocking || reward.params().getBool("ignore_reward_blocking", false);
+        return !isBlocked(p, reward);
+    }
+
+    /** Whether the team's rewards are blocked and this reward does not ignore that. */
+    public boolean isBlocked(TeamProgress p, Reward reward) {
+        Quest q = questOf(reward);
+        return p.areRewardsBlocked() && (q == null || !q.ignoreRewardBlocking) && !reward.params().getBool("ignore_reward_blocking", false);
+    }
+
+    /** Takes back one claim, so the reward can be claimed again. */
+    public void unclaim(TeamProgress p, UUID player, Reward reward) {
+        p.claimed.remove(TeamProgress.claimKey(reward.id(), isTeamReward(reward) ? p.teamId() : player));
+        Quest q = questOf(reward);
+        if (q != null) {
+            p.repeatReadyAt.remove(q.id);
+        }
+    }
+
+    /** What a change did; {@code unclaimed} are the rewards a reset made claimable again. */
+    public record Changed(List<ProgressEvent> events, java.util.Set<String> unclaimed) {}
+
+    /**
+     * Completes or resets the whole book (empty id), a chapter, a quest, a task or a reward. Dependencies are followed
+     * for chapters and quests. Completing a reward does nothing, as in FTB Quests 1.12.
+     *
+     * @return null when nothing has that id
+     */
+    public Changed change(TeamProgress p, ChangeProgress type, String id, long now) {
+        List<ProgressEvent> events = new ArrayList<>();
+        java.util.Set<String> unclaimed = new java.util.LinkedHashSet<>();
+        List<Quest> roots = new ArrayList<>();
+        if (id.isEmpty()) {
+            roots.addAll(book.allQuests());
+        } else if (book.quest(id) != null) {
+            roots.add(book.quest(id));
+        } else if (book.chapter(id) != null) {
+            roots.addAll(book.chapter(id).quests);
+        } else if (book.task(id) != null) {
+            events.addAll(type.resets() ? resetTask(p, id) : completeTask(p, id, now));
+            return new Changed(events, unclaimed);
+        } else {
+            for (Quest q : book.allQuests()) {
+                for (Reward r : q.rewards) {
+                    if (r.id().equals(id)) {
+                        if (type.resets() && resetReward(p, id)) {
+                            unclaimed.add(id);
+                        }
+                        return new Changed(events, unclaimed);
+                    }
+                }
+            }
+            return null;
+        }
+        java.util.Set<String> quests = new java.util.LinkedHashSet<>();
+        for (Quest q : roots) {
+            collect(q, type.withDependencies(), quests);
+        }
+        for (String quest : quests) {
+            if (type.resets()) {
+                events.addAll(resetQuest(p, quest));
+                for (Reward r : book.quest(quest).rewards) {
+                    unclaimed.add(r.id());
+                }
+            } else {
+                events.addAll(forceComplete(p, quest, now));
+            }
+        }
+        return new Changed(events, unclaimed);
     }
 
     public boolean isTeamReward(Reward reward) {

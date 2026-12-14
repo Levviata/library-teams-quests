@@ -1234,6 +1234,7 @@ final class QuestBookWidget extends Widget {
             }
         }
         openCreated(book);
+        takeFocus(book);
         List<Chapter> chapters = visibleChapters(book);
         if (currentChapter(book) == null) {
             chapterId = chapters.isEmpty() ? "" : chapters.get(0).id;
@@ -4786,6 +4787,31 @@ final class QuestBookWidget extends Widget {
         viewSelection = false;
     }
 
+    private static String focusOnOpen = "";
+
+    /** Makes the next drawn book go to this quest or chapter. */
+    static void focusOnOpen(String id) {
+        focusOnOpen = id;
+    }
+
+    private void takeFocus(QuestBook book) {
+        if (focusOnOpen.isEmpty()) {
+            return;
+        }
+        String id = focusOnOpen;
+        focusOnOpen = "";
+        if (book.quest(id) != null) {
+            focusQuest(id);
+            return;
+        }
+        for (Chapter c : visibleChapters(book)) {
+            if (c.id.equals(id)) {
+                chapterId = id;
+                selectedQuest = "";
+            }
+        }
+    }
+
     private void focusQuest(String questId) {
         QuestBook book = ClientQuests.book();
         glide = null;
@@ -5420,6 +5446,10 @@ final class QuestBookWidget extends Widget {
             }
         }
         return out;
+    }
+
+    static void clearDisplayCache() {
+        CHAPTER_ICON_CACHE.clear();
     }
 
     private static Object chapterIconFromQuests(Chapter c) {
