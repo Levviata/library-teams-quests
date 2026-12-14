@@ -57,7 +57,7 @@ final class PreferencesScreen extends SettingsScreen {
         section("Translations");
         text("Fallback Locale", () -> ClientPrefs.fallbackLocale, v -> ClientPrefs.fallbackLocale = v).tip("Not used yet.");
         bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("Not used yet.").defaults("true");
-        text("Locale Override", () -> ClientPrefs.localeOverride, v -> ClientPrefs.localeOverride = v).tip("Only changes the language shown in the status line for now.\nQuest text always follows the book's fallback locale.");
+        text("Locale Override", () -> ClientPrefs.localeOverride, v -> ClientPrefs.localeOverride = v).tip("Only changes the language shown in the status line for now.\nQuest text follows Minecraft's language.");
         section("Change History Display");
         bool("Always Show Recent Changes", () -> ClientPrefs.alwaysShowHistory, v -> ClientPrefs.alwaysShowHistory = v).tip("Recent changes stay on the map and don't fade.").defaults("false");
         number("Recent Changes Show Time (seconds)", false, () -> String.valueOf(ClientPrefs.historySeconds), v -> ClientPrefs.historySeconds = Double.parseDouble(v)).defaults("5.00");

@@ -21,6 +21,9 @@ import com.levviata.reflibquests.text.RichText;
 @SideOnly(Side.CLIENT)
 final class ChapterPropertiesScreen extends SettingsScreen {
 
+    private final Entry titleRow;
+    private final Entry subtitleRow;
+
     private static final List<String> SHAPE_LABELS = List.of("Default", "Circle", "Square", "Rounded Square", "Diamond", "Pentagon",
             "Hexagon", "Octagon", "Heart", "Gear", "None");
     private static final List<String> SHAPE_NAMES = List.of("", "circle", "square", "rsquare", "diamond", "pentagon",
@@ -60,12 +63,12 @@ final class ChapterPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Chapter");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
+        titleRow = text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
                 .untranslated(Untranslated.chapter(chapter.id, "title"));
         IconPicker.decorate(choice("Icon", ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
                 .tip("Custom icon").defaults("None"), chapter.icon);
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v));
-        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.")
+        subtitleRow = text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.")
                 .untranslated(Untranslated.chapter(chapter.id, "chapter_subtitle"));
         flag("Disable Completion Toast", "disable_toast", "");
 
@@ -116,12 +119,13 @@ final class ChapterPropertiesScreen extends SettingsScreen {
     @Override
     protected void accepted() {
         String title = values.get("title").strip();
-        if (!title.equals(initial.get("title").strip()) && !title.isEmpty()) {
+        if ((!title.equals(initial.get("title").strip()) || titleRow.confirmedUntranslated()) && !title.isEmpty()) {
             TableEdits.send("rename_chapter", DataNode.Compound.empty().with("id", chapter.id).with("title", title));
         }
         for (Map.Entry<String, String> e : values.entrySet()) {
             String key = e.getKey();
-            if (key.equals("title") || e.getValue().equals(initial.get(key))) {
+            boolean unchanged = e.getValue().equals(initial.get(key)) && !(key.equals("subtitle") && subtitleRow.confirmedUntranslated());
+            if (key.equals("title") || unchanged) {
                 continue;
             }
             if (key.equals("icon")) {

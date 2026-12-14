@@ -7,7 +7,9 @@ package com.levviata.reflibquests.client;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.fml.relauncher.Side;
@@ -36,6 +38,8 @@ final class TextEditScreen extends ReflibScreen {
     private final int[] limits;
     private final List<Widgets.TextField> fields = new ArrayList<>();
     private int focus;
+    /** The fields the user has been in: by click, by Tab, or because the screen opened on it. */
+    private final Set<Integer> touched = new HashSet<>();
 
     private TextEditScreen(Kind kind, String id, String[] labels, String[] values, int[] limits) {
         this.kind = kind;
@@ -80,6 +84,9 @@ final class TextEditScreen extends ReflibScreen {
             root.add(new Widgets.Label(new Rect(x + 10, cy, w - 20, 10), labels[i], 0xCCCCCC));
             Widgets.TextField f = new Widgets.TextField(new Rect(x + 10, cy + 11, w - 20, 16), labels[i], values[i], limits[i]);
             f.setFocused(i == focus);
+            if (i == focus) {
+                touched.add(i);
+            }
             fields.add(f);
             root.add(f);
             cy += 34;
@@ -104,8 +111,11 @@ final class TextEditScreen extends ReflibScreen {
                         lines.add(new DataNode.Str(line));
                     }
                 }
+                String[] names = {"title", "quest_subtitle", "quest_desc"};
+                List<DataNode> confirmed = new ArrayList<>();
+                touched.forEach(i -> confirmed.add(new DataNode.Str(names[i])));
                 TableEdits.send("set_text", DataNode.Compound.empty().with("id", id).with("title", first)
-                        .with("subtitle", fields.get(1).text().trim()).with("desc", new DataNode.Lst(lines)));
+                        .with("subtitle", fields.get(1).text().trim()).with("desc", new DataNode.Lst(lines)).with("confirmed", new DataNode.Lst(confirmed)));
                 break;
             }
             case GROUP_NEW:
@@ -123,6 +133,7 @@ final class TextEditScreen extends ReflibScreen {
             fields.get(i).setFocused(i == to);
         }
         focus = to;
+        touched.add(to);
     }
 
     @Override

@@ -60,14 +60,14 @@ public final class UpstreamImporter {
         readChapters(folder, book);
         readTables(folder, book);
         Translations.load(folder.resolve("lang"), ext, book, problems);
-        LangApply.apply(book, false);
+        LangApply.load(book);
         book.reindex();
         return new Result(book, problems, quests, tasks, rewards);
     }
 
     /**
-     * Reads the lang files of the folder again and puts the editing language's text into the open book. Text that has no
-     * translation yet keeps what it shows (see {@link LangApply}). Call it after the book was saved, so the files are current.
+     * Reads the lang files of the folder again and puts the fallback language's text into the open book. Text it has nothing
+     * for keeps its words (see {@link LangApply}). Call it after the book was saved, so the files are current.
      */
     public static void reloadLanguage(Path folder, QuestBook book) {
         UpstreamImporter importer = new UpstreamImporter();
@@ -78,7 +78,7 @@ public final class UpstreamImporter {
         }
         book.translations().clear();
         Translations.load(folder.resolve("lang"), importer.ext, book, importer.problems);
-        LangApply.apply(book, true);
+        LangApply.load(book);
     }
 
     private DataNode.Compound readFile(Path file) {

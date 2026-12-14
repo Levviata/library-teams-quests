@@ -4068,15 +4068,6 @@ final class QuestBookWidget extends Widget {
         return inlineKind.equals(kind) && q.id.equals(inlineQuest);
     }
 
-    private static void sendText(Quest q, String title, String subtitle, List<String> lines) {
-        List<DataNode> out = new ArrayList<>();
-        for (String l : lines) {
-            out.add(new DataNode.Str(l));
-        }
-        TableEdits.send("set_text", DataNode.Compound.empty().with("id", q.id).with("title", title)
-                .with("subtitle", subtitle).with("desc", new DataNode.Lst(out)));
-    }
-
     private static void addLocalLines(Quest q, List<String> add) {
         List<String> lines = new ArrayList<>(q.description);
         lines.addAll(add);
@@ -4161,9 +4152,6 @@ final class QuestBookWidget extends Widget {
         final int bar = 20;
         Ui.window(r, bar);
         drawQuestIcon(q, r.x() + 5, r.y() + 3, 14, p.isCompleted(q.id));
-        if (!inlineOn("title", q) && untranslated(Untranslated.quest(q.id, "title"))) {
-            Untranslated.wash(r.x() + 22, r.y() + 1, r.width() - 22 - 32, bar - 2);
-        }
         if (inlineOn("title", q)) {
             drawInlineField(fr, r.x() + 24, r.y() + 4, r.width() - 64);
         } else {
@@ -4171,6 +4159,12 @@ final class QuestBookWidget extends Widget {
             final int margin = titleMargin(book, q);
             int maxTitle = r.width() - 2 * margin;
             int fullWidth = Ui.width(fr, title);
+            if (untranslated(Untranslated.quest(q.id, "title"))) {
+                // Only as wide as the text itself (or its window, while a long title scrolls).
+                int shownWidth = Math.min(fullWidth, maxTitle);
+                int left = fullWidth <= maxTitle ? r.x() + r.width() / 2 - fullWidth / 2 : r.x() + margin;
+                Untranslated.wash(left - 2, r.y() + 5, shownWidth + 4, 12);
+            }
             if (fullWidth <= maxTitle) {
                 Ui.drawText(fr, title, r.x() + r.width() / 2 - fullWidth / 2, r.y() + 7, 0xBBBBBB, maxTitle, false);
             } else {

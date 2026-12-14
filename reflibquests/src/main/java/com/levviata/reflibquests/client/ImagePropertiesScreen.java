@@ -19,6 +19,8 @@ import com.levviata.reflibquests.model.Definitions.ChapterImage;
 @SideOnly(Side.CLIENT)
 final class ImagePropertiesScreen extends SettingsScreen {
 
+    private final Entry titleRow;
+
     private static final List<String> ALIGN = List.of("Start", "Middle", "End");
     private static final List<String> ACTIONS = List.of("No Action", "Open a URI", "Go to Quest", "Run a Command",
             "Post Custom Event", "Show Item Recipes", "Open Docs Page");
@@ -67,7 +69,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Image");
-        text("Title", () -> values.get("title"), v -> values.put("title", v.strip())).tip("Custom title").showValue().defaults("")
+        titleRow = text("Title", () -> values.get("title"), v -> values.put("title", v.strip())).tip("Custom title").showValue().defaults("")
                 .untranslated(Untranslated.image(image.id()));
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v))
                 .formatted(v -> {
@@ -145,7 +147,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
     protected void accepted() {
         DataNode.Compound props = DataNode.Compound.empty();
         for (Map.Entry<String, String> e : values.entrySet()) {
-            if (!e.getValue().equals(initial.get(e.getKey()))) {
+            if (!e.getValue().equals(initial.get(e.getKey())) || e.getKey().equals("title") && titleRow.confirmedUntranslated()) {
                 props = props.with(e.getKey(), e.getValue());
             }
         }

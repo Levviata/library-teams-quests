@@ -35,6 +35,7 @@ import com.levviata.reflibquests.api.QuestEvents;
 import com.levviata.reflibquests.io.BookCodec;
 import com.levviata.reflibquests.io.Gz;
 import com.levviata.reflibquests.io.IdMap;
+import com.levviata.reflibquests.io.LangApply;
 import com.levviata.reflibquests.io.LegacyImporter;
 import com.levviata.reflibquests.io.QuestBackup;
 import com.levviata.reflibquests.io.UpstreamExporter;
@@ -70,6 +71,10 @@ public final class QuestServer {
     private IdMap idMap = IdMap.withBuiltin(DataNode.Compound.empty());
     private DataNode.Compound idMapRaw = DataNode.Compound.empty();
     private byte[] bookBytes = new byte[0];
+    /** Each online player's Minecraft language, as their client reported it. */
+    private final java.util.Map<UUID, String> languages = new java.util.HashMap<>();
+    /** The packed book per language other than the fallback one, built when a player of that language needs it. */
+    private final java.util.Map<String, byte[]> localizedBytes = new java.util.HashMap<>();
     private PinStore pins = new PinStore();
     private EmergencyStore emergency = new EmergencyStore();
     private boolean emergencySeen;
@@ -225,7 +230,7 @@ public final class QuestServer {
         for (String problem : dependencyProblems()) {
             ReflibQuestsMod.LOGGER.error("Quest dependency problem: {}", problem);
         }
-        bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
+        packBook();
         pins.prune(book);
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
             syncPlayer(p);
@@ -234,10 +239,10 @@ public final class QuestServer {
 
     public void syncPlayer(EntityPlayerMP player) {
         if (bookBytesStale) {
-            bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
+            packBook();
             bookBytesStale = false;
         }
-        QuestNet.sendBook(player, bookBytes);
+        QuestNet.sendBook(player, bookFor(player));
         // Ahead of the progress, so that held rewards are not announced as collected.
         QuestNet.sendPaused(player, isProgressionPaused(player.getUniqueID()));
         QuestNet.sendProgress(player, Gz.pack(ProgressCodec.write(progressOf(player))));
@@ -246,6 +251,47 @@ public final class QuestServer {
         migrateEditMode(player);
         sendPerms(player);
         sendHistory(player);
+    }
+
+    private void packBook() {
+        bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
+        localizedBytes.clear();
+    }
+
+    private String languageOf(EntityPlayerMP player) {
+        return languages.getOrDefault(player.getUniqueID(), book.fallbackLocale);
+    }
+
+    private byte[] bookFor(EntityPlayerMP player) {
+        String locale = languageOf(player);
+        if (locale.equals(book.fallbackLocale)) {
+            return bookBytes;
+        }
+        return localizedBytes.computeIfAbsent(locale, l -> {
+            QuestBook copy = BookCodec.read(BookCodec.write(book, idMapRaw)).book();
+            LangApply.view(copy, book.translations().getOrDefault(l, java.util.Map.of()), l);
+            return Gz.pack(BookCodec.write(copy, idMapRaw));
+        });
+    }
+
+    /** The client's Minecraft language changed (or was just learned): send that player the book in it. */
+    public void handleLanguage(EntityPlayerMP player, String locale) {
+        if (!locale.matches("\\w{1,16}") || locale.equals(languages.put(player.getUniqueID(), locale))) {
+            return;
+        }
+        if (bookBytesStale) {
+            packBook();
+            bookBytesStale = false;
+        }
+        QuestNet.sendBook(player, bookFor(player));
+    }
+
+    /** The text of a lang key in the player's language, or {@code fallback} when that language has none. */
+    String textFor(EntityPlayerMP player, String key, String fallback) {
+        String locale = languageOf(player);
+        return !locale.equals(book.fallbackLocale)
+                && book.translations().getOrDefault(locale, java.util.Map.of()).get(key) instanceof com.levviata.reflib.api.data.DataNode.Str s
+                        ? s.value() : fallback;
     }
 
     /** Whether the player has the permission to edit. Editing itself also needs {@link #isEditing}. */
@@ -368,7 +414,7 @@ public final class QuestServer {
             return;
         }
         if (op.equals("set_locale")) {
-            handleLocale(player, args.getString("key", ""), args.getString("value", ""));
+            handleLocale(player, args.getString("value", ""));
             return;
         }
         if ((op.equals("reset_progress") || op.equals("complete_quest")) && args.getBool("all", false)) {
@@ -445,26 +491,33 @@ public final class QuestServer {
             settleItemLists();
             findInertTasks();
             pins.prune(book);
-            com.levviata.reflibquests.model.LangKeys.prune(book);
             bookDirty = true;
-            if (history.lastNeedsFullSync) {
-                changed(true);
-            } else {
-                bookBytesStale = true;
-                sendChangedParts();
-            }
+            changed(false);
             return;
         }
         History.Open open = History.begin(book, op, args);
-        String error = QuestEdits.apply(this, player, op, args);
+        // The language the client showed when the edit was made: queued edits can arrive after the player changed it.
+        String asked = args.getString("locale", "");
+        String locale = asked.matches("\\w{1,16}") ? asked : languageOf(player);
+        LangApply.Edit texts = LangApply.Edit.begin(book, locale);
+        String error = null;
+        boolean applied = false;
+        java.util.Map<String, com.levviata.reflib.api.data.DataNode> replaced;
+        try {
+            error = QuestEdits.apply(this, player, op, args);
+            applied = error == null;
+        } finally {
+            replaced = texts.finish(applied ? com.levviata.reflibquests.model.LangKeys.confirmed(op, args) : java.util.List.of());
+        }
         if (error != null) {
             player.sendMessage(new TextComponentString("[Quests] Edit refused: " + error));
             return;
         }
         if (open != null) {
+            open.locale = locale;
+            open.texts.putAll(replaced);
             history.commit(book, open);
         }
-        book.untranslated.keySet().removeAll(com.levviata.reflibquests.model.LangKeys.keysOf(op, args));
         ReflibQuestsMod.LOGGER.info("{} edited the quest book: {}", player.getName(), op);
         editApplied(op);
         if (op.equals("set_task_prop") && args.getString("key", "").equals("min_submitted")) {
@@ -473,43 +526,30 @@ public final class QuestServer {
     }
 
     /**
-     * Changes the editing language or the fallback language. What is on screen is saved first, into the language it
-     * belongs to, then the lang files are read again and the text of the new language is loaded. Text the new editing
-     * language has no translation for keeps what it shows and is flagged (see {@code LangApply}).
+     * Changes the fallback language. The text is saved first, into the languages it belongs to, then the lang files are read
+     * again and the new fallback language's text is put into the book.
      */
-    private void handleLocale(EntityPlayerMP player, String key, String raw) {
-        boolean editingKey = key.equals("editing_locale");
-        if (!editingKey && !key.equals("fallback_locale")) {
-            player.sendMessage(new TextComponentString("[Quests] Edit refused: unknown language setting."));
-            return;
-        }
+    private void handleLocale(EntityPlayerMP player, String raw) {
         String value = raw.strip();
         if (!value.isEmpty() && !value.matches("[a-z]{2}_[a-z]{2}")) {
             player.sendMessage(new TextComponentString("[Quests] Edit refused: a language is written like en_us."));
             return;
         }
-        String oldEditing = book.editingLocale();
-        String oldFallback = book.fallbackLocale;
-        String newFallback = editingKey ? oldFallback : (value.isEmpty() ? "en_us" : value);
-        String newEditing = editingKey ? (value.isEmpty() ? oldFallback : value) : oldEditing;
-        if (newEditing.equals(oldEditing) && newFallback.equals(oldFallback)) {
+        String old = book.fallbackLocale;
+        String next = value.isEmpty() ? "en_us" : value;
+        if (next.equals(old)) {
             return;
         }
         String error = exportBook();
         if (error != null) {
-            player.sendMessage(new TextComponentString("[Quests] Edit refused: the text in " + oldEditing + " could not be saved, so the language was not changed (" + error + ")."));
+            player.sendMessage(new TextComponentString("[Quests] Edit refused: the text could not be saved, so the language was not changed (" + error + ")."));
             return;
         }
-        book.fallbackLocale = newFallback;
-        // The editing language is always written down, so changing the fallback language never changes it by itself.
-        book.settings = book.settings.with(QuestBook.EDITING_LOCALE_KEY, newEditing);
+        book.fallbackLocale = next;
         UpstreamImporter.reloadLanguage(questFolder().toPath(), book);
         history.clear();
-        ReflibQuestsMod.LOGGER.info("{} changed the quest languages: editing {} -> {}, fallback {} -> {}", player.getName(), oldEditing, newEditing, oldFallback, newFallback);
+        ReflibQuestsMod.LOGGER.info("{} changed the quest fallback language: {} -> {}", player.getName(), old, next);
         changed(false);
-        int missing = book.untranslated.size();
-        player.sendMessage(new TextComponentString("[Quests] Editing in " + newEditing + (newFallback.equals(newEditing) ? "" : " (fallback " + newFallback + ")")
-                + ". " + (missing == 0 ? "Everything has a translation." : missing + " text(s) have no translation yet: they show the previous text and are not saved until you edit them.")));
     }
 
     private void handleThemeOp(EntityPlayerMP player, String op, com.levviata.reflib.api.data.DataNode.Compound args) {
@@ -608,30 +648,6 @@ public final class QuestServer {
     private final History history = new History();
     private boolean bookBytesStale;
 
-    private void sendChangedParts() {
-        java.util.List<com.levviata.reflib.api.data.DataNode> chapters = new ArrayList<>();
-        for (String id : history.lastChapterIds) {
-            com.levviata.reflibquests.model.Definitions.Chapter c = book.chapter(id);
-            chapters.add(com.levviata.reflib.api.data.DataNode.Compound.empty().with("id", id)
-                    .with("index", c == null ? -1 : book.chapters().indexOf(c))
-                    .with("data", c == null ? com.levviata.reflib.api.data.DataNode.Compound.empty() : BookCodec.chapterData(c)));
-        }
-        java.util.List<com.levviata.reflib.api.data.DataNode> tables = new ArrayList<>();
-        for (String id : history.lastTableIds) {
-            com.levviata.reflibquests.model.Definitions.RewardTable t = book.tables().get(id);
-            tables.add(com.levviata.reflib.api.data.DataNode.Compound.empty().with("id", id)
-                    .with("data", t == null ? com.levviata.reflib.api.data.DataNode.Compound.empty() : BookCodec.tableData(t)));
-        }
-        byte[] packed = Gz.pack(com.levviata.reflib.api.data.DataNode.Compound.empty()
-                .with("chapters", new com.levviata.reflib.api.data.DataNode.Lst(chapters))
-                .with("tables", new com.levviata.reflib.api.data.DataNode.Lst(tables)));
-        for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
-            QuestNet.sendDelta(p, packed);
-            QuestNet.sendPins(p, pins.pinsOf(p.getUniqueID()));
-            sendHistory(p);
-        }
-    }
-
     private static final java.util.Set<String> TASK_OPS = java.util.Set.of(
             "add_task", "remove_task", "task_value", "delete_quest", "delete_chapter", "create_quest", "paste_task", "paste_reward",
             "set_task_prop", "paste_items");
@@ -642,7 +658,6 @@ public final class QuestServer {
 
     private void changed(boolean structural) {
         book.reindex();
-        com.levviata.reflibquests.model.LangKeys.prune(book);
         if (structural) {
             tracker.rebuild();
             findInertTasks();
@@ -671,9 +686,9 @@ public final class QuestServer {
         resyncAt = 0;
         resyncFirstAt = 0;
         bookBytesStale = false;
-        bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
+        packBook();
         for (EntityPlayerMP p : server.getPlayerList().getPlayers()) {
-            QuestNet.sendBook(p, bookBytes);
+            QuestNet.sendBook(p, bookFor(p));
             QuestNet.sendPins(p, pins.pinsOf(p.getUniqueID()));
             sendHistory(p);
         }

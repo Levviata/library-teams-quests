@@ -38,11 +38,9 @@ final class History {
 
     record Layout(List<String> chapterOrder, List<ChapterGroup> groups) {}
 
-    /**
-     * {@code flags} is the book's untranslated-text flags as they must be once this entry is applied: an edit clears the flag of
-     * the text it changes, so undoing it has to bring the flag back, or the old language's text would be saved as a translation.
-     */
-    record Entry(String label, long time, List<ChapterSnap> chapters, List<TableSnap> tables, @Nullable Layout layout, Map<String, String> flags) {}
+    /** {@code texts} is what the lang table of {@code locale} must hold once this entry is applied (null: no entry for the key). */
+    record Entry(String label, long time, List<ChapterSnap> chapters, List<TableSnap> tables, @Nullable Layout layout, String locale,
+            Map<String, DataNode> texts) {}
 
     static final class Open {
         final String op;
@@ -54,8 +52,9 @@ final class History {
         final List<TableSnap> tables = new ArrayList<>();
         @Nullable Layout layout;
         String label = "";
-        /** The untranslated flags before the edit; the server clears the edited text's flags only after the entry is committed. */
-        final Map<String, String> flags = new LinkedHashMap<>();
+        /** The editor's language and what it held for the texts this edit wrote into it. */
+        String locale = "";
+        final Map<String, DataNode> texts = new LinkedHashMap<>();
 
         Open(String op) {
             this.op = op;
@@ -93,7 +92,6 @@ final class History {
             return null;
         }
         Open o = new Open(op);
-        o.flags.putAll(book.untranslated);
         String id = a.getString("id", "");
         switch (op) {
             case "create_chapter", "create_table", "create_group", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
@@ -317,7 +315,7 @@ final class History {
         if (o.chapters.isEmpty() && o.tables.isEmpty() && o.layout == null) {
             return;
         }
-        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout, o.flags));
+        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout, o.locale, o.texts));
         while (undo.size() > MAX) {
             undo.removeFirst();
         }
@@ -334,22 +332,12 @@ final class History {
         return step(book, redo, undo);
     }
 
-    final Set<String> lastChapterIds = new LinkedHashSet<>();
-    final Set<String> lastTableIds = new LinkedHashSet<>();
-
-    boolean lastNeedsFullSync;
-
     @Nullable
     private String step(QuestBook book, ArrayDeque<Entry> from, ArrayDeque<Entry> to) {
         Entry e = from.pollLast();
         if (e == null) {
             return null;
         }
-        lastChapterIds.clear();
-        lastTableIds.clear();
-        lastNeedsFullSync = e.layout() != null;
-        e.chapters().forEach(s -> lastChapterIds.add(s.id()));
-        e.tables().forEach(s -> lastTableIds.add(s.id()));
 
         List<ChapterSnap> now = new ArrayList<>();
         for (ChapterSnap s : e.chapters()) {
@@ -400,14 +388,12 @@ final class History {
                 book.chapters().get(i).order = i;
             }
         }
-        Map<String, String> nowFlags = new LinkedHashMap<>(book.untranslated);
-        if (!nowFlags.equals(e.flags())) {
-            // The flags are only sent with the whole book, so a change of them needs a full sync.
-            lastNeedsFullSync = true;
-            book.untranslated.clear();
-            book.untranslated.putAll(e.flags());
+        Map<String, DataNode> nowTexts = new LinkedHashMap<>();
+        if (!e.texts().isEmpty()) {
+            Map<String, DataNode> table = book.translations().computeIfAbsent(e.locale(), l -> new LinkedHashMap<>());
+            e.texts().forEach((key, value) -> nowTexts.put(key, value == null ? table.remove(key) : table.put(key, value)));
         }
-        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout, nowFlags));
+        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout, e.locale(), nowTexts));
         return e.label();
     }
 

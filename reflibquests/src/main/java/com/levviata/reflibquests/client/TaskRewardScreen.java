@@ -45,6 +45,7 @@ final class TaskRewardScreen extends SettingsScreen {
     private String initialExclude = "false";
     private String initialIgnore = "false";
     private final String initialTitle;
+    private final Entry titleRow;
     private final String initialAmount;
     private final String initialOptional;
     private final String initialConsume;
@@ -179,7 +180,7 @@ final class TaskRewardScreen extends SettingsScreen {
         initialConsume = consume;
         initialAuto = auto;
 
-        text("Title", () -> title, v -> title = v).tip("Custom title");
+        titleRow = text("Title", () -> title, v -> title = v).tip("Custom title");
 
         boolean hasIcon = !p.getCompound("icon").entries().isEmpty();
         iconChoice = ChapterPropertiesScreen.ICON_KEEP;
@@ -728,7 +729,7 @@ final class TaskRewardScreen extends SettingsScreen {
             change(task != null ? "set_task_prop" : "set_reward_prop", ownId, "tags", tags);
         }
         if (task != null) {
-            if (!title.equals(initialTitle)) {
+            if (!title.equals(initialTitle) || titleRow.confirmed && Untranslated.flagged(Untranslated.task(task.id()))) {
                 change("set_task_prop", task.id(), "title", title.strip());
             }
             if (!amount.isEmpty() && !amount.equals(initialAmount)) {

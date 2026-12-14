@@ -154,7 +154,6 @@ class HistoryTest {
         assertEquals(g.id, book.chapter(first).groupId);
         undo();
         assertEquals("", book.chapter(first).groupId);
-        assertTrue(history.lastNeedsFullSync, "the whole book has to be sent when groups or order change");
         redo();
         assertEquals(g.id, book.chapter(first).groupId);
 
@@ -196,24 +195,20 @@ class HistoryTest {
     }
 
     @Test
-    void undoingAnEditBringsBackTheUntranslatedFlagAndRedoClearsItAgain() {
+    void undoingAnEditRestoresWhatTheEditorsLanguageHeld() {
         String key = "chapter." + one.id + ".title";
-        String shown = one.title;
-        book.untranslated.put(key, shown);
-        // The server clears the flag of the edited text right after the entry is committed.
+        String old = one.title;
         History.Open open = History.begin(book, "rename_chapter", args("id", one.id));
-        one.title = "Translated";
+        book.translations().computeIfAbsent("de_de", l -> new java.util.LinkedHashMap<>()).put(key, new DataNode.Str("Anfang"));
+        open.locale = "de_de";
+        open.texts.put(key, null);
         history.commit(book, open);
-        book.untranslated.remove(key);
 
         undo();
-        assertEquals(shown, book.chapter(one.id).title);
-        assertEquals(shown, book.untranslated.get(key));
-        assertTrue(history.lastNeedsFullSync);
+        assertEquals(old, book.chapter(one.id).title);
+        assertFalse(book.translations().get("de_de").containsKey(key));
 
         redo();
-        assertEquals("Translated", book.chapter(one.id).title);
-        assertTrue(book.untranslated.isEmpty());
-        assertTrue(history.lastNeedsFullSync);
+        assertEquals(new DataNode.Str("Anfang"), book.translations().get("de_de").get(key));
     }
 }

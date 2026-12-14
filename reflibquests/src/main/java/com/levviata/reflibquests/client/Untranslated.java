@@ -14,8 +14,8 @@ import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.theme.Tok;
 
 /**
- * The red background behind text the editing language has no translation for. Only editors see it: a flagged text is the previous
- * language's text on screen, and it is never saved into the editing language until it is edited (see {@code LangApply}).
+ * The red background behind text the player's language has no translation for. Only editors see it: a flagged text is the fallback
+ * language's text on screen, and it is not saved into the player's language until it is edited (see {@code LangApply}).
  * The keys are the lang file keys ({@code quest.<id>.title}, ...); the server sends them in the book data.
  */
 @SideOnly(Side.CLIENT)
@@ -25,7 +25,7 @@ final class Untranslated {
 
     static boolean flagged(String key) {
         QuestBook b = ClientQuests.book();
-        return b != null && !b.untranslated.isEmpty() && ClientQuests.canEdit() && b.untranslated.containsKey(key);
+        return b != null && !b.untranslated.isEmpty() && ClientQuests.canEdit() && b.untranslated.contains(key);
     }
 
     static boolean any(String... keys) {

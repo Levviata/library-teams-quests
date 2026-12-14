@@ -40,6 +40,7 @@ public final class ClientQuests {
         try {
             BookCodec.Decoded d = BookCodec.read(Gz.unpack(packed));
             book = d.book();
+            TableEdits.clearPendingFlags(book);
             idMap = IdMap.withBuiltin(d.idMap());
             engine = new ProgressEngine(book);
             bookVersion++;
@@ -47,48 +48,6 @@ public final class ClientQuests {
                     book.chapters().size(), book.allQuests().size(), packed.length);
         } catch (IllegalArgumentException ex) {
             ReflibQuestsMod.LOGGER.error("Could not read the quest book from the server: {}", ex.getMessage());
-        }
-    }
-
-    public static void onDelta(byte[] packed) {
-        if (book == null) {
-            return;
-        }
-        try {
-            DataNode.Compound c = Gz.unpack(packed);
-            for (DataNode n : c.getList("chapters")) {
-                if (!(n instanceof DataNode.Compound e)) {
-                    continue;
-                }
-                String id = e.getString("id", "");
-                int at = -1;
-                for (int i = 0; i < book.chapters().size(); i++) {
-                    if (book.chapters().get(i).id.equals(id)) {
-                        at = i;
-                    }
-                }
-                if (at >= 0) {
-                    book.chapters().remove(at);
-                }
-                if (e.getInt("index", -1) >= 0) {
-                    book.chapters().add(Math.min(e.getInt("index", 0), book.chapters().size()), BookCodec.chapterFrom(e.getCompound("data")));
-                }
-            }
-            for (DataNode n : c.getList("tables")) {
-                if (!(n instanceof DataNode.Compound e)) {
-                    continue;
-                }
-                String id = e.getString("id", "");
-                if (e.getCompound("data").entries().isEmpty()) {
-                    book.tables().remove(id);
-                } else {
-                    book.tables().put(id, BookCodec.tableFrom(e.getCompound("data")));
-                }
-            }
-            book.reindex();
-            bookVersion++;
-        } catch (IllegalArgumentException ex) {
-            ReflibQuestsMod.LOGGER.error("Could not read the changed parts from the server: {}", ex.getMessage());
         }
     }
 

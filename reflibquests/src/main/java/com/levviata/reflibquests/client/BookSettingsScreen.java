@@ -44,7 +44,6 @@ final class BookSettingsScreen extends SettingsScreen {
         values.put("emergency_items", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(s.getList("emergency_items"))));
         values.put("drop_loot_crates", String.valueOf(s.getBool("drop_loot_crates", false)));
         values.put("fallback_locale", book.fallbackLocale);
-        values.put("editing_locale", book.editingLocale());
         values.put("grid_scale", String.valueOf(s.getDouble("grid_scale", 0.5)));
         values.put("hide_excluded_quests", String.valueOf(s.getBool("hide_excluded_quests", false)));
         values.put("detection_delay", String.valueOf(s.getInt("detection_delay", 20)));
@@ -94,11 +93,8 @@ final class BookSettingsScreen extends SettingsScreen {
         unusedBool("Mobs Drop Loot Crates", "drop_loot_crates", "Mobs killed by a player can drop loot crates, using the weights below and on each reward table.");
         text("Fallback Locale", () -> values.get("fallback_locale"), v -> values.put("fallback_locale", v))
                 .tip("The language that has every text, like en_us\n"
-                        + "A text counts as untranslated when this language has it and the Editing Language doesn't\nEmpty means 'en_us'");
-        text("Editing Language", () -> values.get("editing_locale"), v -> values.put("editing_locale", v))
-                .tip("The language the quest text is shown, edited and saved in, for everybody\n"
-                        + "Changing it saves the current text first, then loads the new language\n"
-                        + "Text it has no translation for keeps its current words and isn't saved until you edit it");
+                        + "Each player sees and edits quest text in their Minecraft language\n"
+                        + "Where that language has no translation, this one shows\nEmpty means 'en_us'");
         number("Grid Scale", false, () -> values.get("grid_scale"),
                 v -> values.put("grid_scale", String.valueOf(Math.max(0.0625, Math.min(16.0, Double.parseDouble(v))))))
                 .tip("Size of one grid cell, in quest units. Quests snap to it when moved or nudged, and the grid shown with the grid key is drawn at this size.");
@@ -221,9 +217,9 @@ final class BookSettingsScreen extends SettingsScreen {
                 }
                 continue;
             }
-            if (key.equals("fallback_locale") || key.equals("editing_locale")) {
-                // These save the book and read the language files again, so they go to the server at once and not with the queued edits.
-                TableEdits.send("set_locale", DataNode.Compound.empty().with("key", key).with("value", v.strip()));
+            if (key.equals("fallback_locale")) {
+                // This saves the book and reads the language files again, so it goes to the server at once and not with the queued edits.
+                TableEdits.send("set_locale", DataNode.Compound.empty().with("value", v.strip()));
                 continue;
             }
             switch (key) {

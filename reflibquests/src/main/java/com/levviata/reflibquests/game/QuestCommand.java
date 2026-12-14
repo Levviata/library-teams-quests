@@ -331,14 +331,20 @@ public final class QuestCommand extends CommandBase {
                     }
                 }
             }
-            say(sender, "§e" + (c.title.isEmpty() ? c.id : c.title) + "§r: " + done + "/" + shown);
+            String chapterName = title(qs, sender, "chapter." + c.id + ".title", c.title);
+            say(sender, "§e" + (chapterName.isEmpty() ? c.id : chapterName) + "§r: " + done + "/" + shown);
             for (Quest q : c.quests) {
                 if (QuestRules.isVisible(qs.book(), team, q)) {
                     String state = team.isCompleted(q.id) ? "§a[done]" : qs.engine().isLocked(team, q) ? "§8[locked]" : "§f[" + QuestRules.percent(team, q) + "%]";
-                    say(sender, "  " + state + "§r " + (q.title.isEmpty() ? q.id : q.title) + " §7(" + q.id + ")");
+                    String questName = title(qs, sender, "quest." + q.id + ".title", q.title);
+                    say(sender, "  " + state + "§r " + (questName.isEmpty() ? q.id : questName) + " §7(" + q.id + ")");
                 }
             }
         }
+    }
+
+    private static String title(QuestServer qs, ICommandSender sender, String key, String fallback) {
+        return sender instanceof EntityPlayerMP p ? qs.textFor(p, key, fallback) : fallback;
     }
 
     private void info(QuestServer qs, EntityPlayerMP player, ICommandSender sender, String id) {
@@ -352,7 +358,8 @@ public final class QuestCommand extends CommandBase {
             say(sender, "Unknown quest '" + id + "'.");
             return;
         }
-        say(sender, "§e" + (q.title.isEmpty() ? q.id : q.title) + "§r " + QuestRules.percent(team, q) + "%");
+        String name = title(qs, player, "quest." + q.id + ".title", q.title);
+        say(sender, "§e" + (name.isEmpty() ? q.id : name) + "§r " + QuestRules.percent(team, q) + "%");
         if (!QuestRules.detailsVisible(qs.book(), team, q)) {
             say(sender, "  (details hidden until this quest is available)");
             return;

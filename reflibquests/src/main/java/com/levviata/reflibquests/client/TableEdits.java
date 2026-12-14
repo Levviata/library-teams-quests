@@ -10,7 +10,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
@@ -22,6 +25,7 @@ import com.levviata.reflib.api.data.DataFiles;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.ReflibQuestsMod;
 import com.levviata.reflibquests.model.BookEditor;
+import com.levviata.reflibquests.model.LangKeys;
 import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.net.QuestNet;
 
@@ -41,6 +45,7 @@ final class TableEdits {
 
     private static final List<Op> PENDING = new ArrayList<>();
     private static boolean fileChecked;
+    private static String sentLanguage = "";
     private static long lastFlush = System.currentTimeMillis();
 
     private TableEdits() {}
@@ -80,7 +85,7 @@ final class TableEdits {
         } else {
             ChangeLog.addFor(op, args);
             flush();
-            QuestNet.edit(op, args);
+            QuestNet.edit(op, stamped(args));
         }
     }
 
@@ -95,7 +100,14 @@ final class TableEdits {
         ChangeLog.addFor(op, args);
         QuestBook book = ClientQuests.book();
         if (book != null) {
+            Map<String, String> before = new HashMap<>();
+            LangKeys.keysOf(op, args).forEach(key -> before.put(key, LangKeys.current(book, key)));
             applyLocally(new BookEditor(book, new Random()), op, args);
+            before.forEach((key, old) -> {
+                if (!Objects.equals(old, LangKeys.current(book, key))) {
+                    book.untranslated.remove(key);
+                }
+            });
         }
         enqueue(op, args);
     }
@@ -109,8 +121,26 @@ final class TableEdits {
         if (PENDING.isEmpty()) {
             lastFlush = System.currentTimeMillis();
         }
-        PENDING.add(new Op(op, args));
+        PENDING.add(new Op(op, stamped(args)));
+        QuestBook book = ClientQuests.book();
+        if (book != null) {
+            book.untranslated.removeAll(LangKeys.confirmed(op, args));
+        }
         persist();
+    }
+
+    /** The language the player's client shows, which is the one an edit writes its text in. */
+    static String language() {
+        return Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage().getLanguageCode().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** A book from the server still flags the texts of edits that are waiting to be sent; they no longer count as untranslated. */
+    static void clearPendingFlags(QuestBook book) {
+        PENDING.forEach(o -> book.untranslated.removeAll(LangKeys.confirmed(o.op(), o.args())));
+    }
+
+    private static DataNode.Compound stamped(DataNode.Compound args) {
+        return args.with("locale", language());
     }
 
     private static List<String> lines(List<DataNode> list) {
@@ -352,12 +382,17 @@ final class TableEdits {
     static void tick() {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.world == null) {
+            sentLanguage = "";
             leaveWorld();
             return;
         }
         if (!fileChecked && ClientQuests.ready()) {
             fileChecked = true;
             loadFile();
+        }
+        if (ClientQuests.ready() && !language().equals(sentLanguage)) {
+            sentLanguage = language();
+            QuestNet.language(sentLanguage);
         }
         if (PENDING.isEmpty()) {
             return;

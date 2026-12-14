@@ -59,6 +59,9 @@ abstract class SettingsScreen extends GuiScreen {
         /** The lang key of the text this row edits; while the editing language has no translation for it the row gets the red background. */
         String untranslatedKey;
 
+        /** The user went into this text or number row and confirmed it, whether or not the value changed. */
+        boolean confirmed;
+
         boolean valueLine;
         String min = "";
         String max = "";
@@ -149,6 +152,11 @@ abstract class SettingsScreen extends GuiScreen {
         Entry untranslated(String key) {
             this.untranslatedKey = key;
             return this;
+        }
+
+        /** Whether this row was confirmed while its text is still untranslated: it must be sent even when unchanged. */
+        boolean confirmedUntranslated() {
+            return confirmed && untranslatedKey != null && Untranslated.flagged(untranslatedKey);
         }
 
         /** Draws the value in red while {@code bad} is true. */
@@ -768,6 +776,7 @@ abstract class SettingsScreen extends GuiScreen {
         }
         try {
             change(editing, edit.text().trim());
+            editing.confirmed = true;
         } catch (RuntimeException ignored) {
 
         }

@@ -603,7 +603,7 @@ final class RewardTablesScreen extends GuiScreen {
         String text = edit.text().strip();
         QuestBook book = ClientQuests.book();
         RewardTable t = book == null ? null : book.tables().get(id);
-        if (t != null && !text.isEmpty() && !text.equals(t.title)) {
+        if (t != null && !text.isEmpty() && (!text.equals(t.title) || Untranslated.flagged(Untranslated.table(id)))) {
             TableEdits.record("rename_table", args("id", id).with("title", text));
         }
     }
@@ -1572,7 +1572,7 @@ final class RewardTablesScreen extends GuiScreen {
             initialCrate.put("loot_passive", dropPassive);
             final String initialTags = tagsText;
             section("Reward Table");
-            text("Title", () -> title, v -> title = v).tip("Custom title").untranslated(Untranslated.table(table.id));
+            titleRow = text("Title", () -> title, v -> title = v).tip("Custom title").untranslated(Untranslated.table(table.id));
             IconPicker.decorate(choice("Icon", IconPicker.ICON_CHOICES, () -> iconChoice, v -> iconChoice = v).tip("Custom icon").defaults("None"), t.raw.getCompound("icon"));
             text("Tags", () -> tagsText, v -> tagsText = v);
             number("Empty Weight", false, () -> empty, v -> empty = trim(Math.max(0, Float.parseFloat(v))))
@@ -1595,6 +1595,7 @@ final class RewardTablesScreen extends GuiScreen {
         }
 
         private final String initialTagsText;
+        private final Entry titleRow;
 
         private void crateChanged(String key, String now) {
             if (!now.equals(initialCrate.get(key))) {
@@ -1605,7 +1606,7 @@ final class RewardTablesScreen extends GuiScreen {
 
         @Override
         protected void accepted() {
-            if (!title.strip().isEmpty() && !title.equals(initialTitle)) {
+            if (!title.strip().isEmpty() && (!title.equals(initialTitle) || titleRow.confirmedUntranslated())) {
                 TableEdits.record("rename_table", args("id", table.id).with("title", title.strip()));
             }
             if (!empty.equals(initialEmpty)) {

@@ -88,8 +88,13 @@ public final class QuestNet {
                 .register(ShowToast.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.showToast(m.title, m.text))
                 .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit, m.editing, m.refused))
                 .register(SyncHistory.class, Side.CLIENT, (m, c) -> ClientQuests.onHistory(m.undo, m.redo, m.undoLabel, m.redoLabel))
-                .register(SyncDelta.class, Side.CLIENT, (m, c) -> ClientQuests.onDelta(m.data))
                 .register(SaveResult.class, Side.CLIENT, (m, c) -> ClientQuests.onSaveResult(m.ok, m.detail))
+                .register(ClientLanguage.class, Side.SERVER, (m, c) -> {
+                    QuestServer qs = QuestServer.get();
+                    if (qs != null && c.sender() != null) {
+                        qs.handleLanguage(c.sender(), m.locale);
+                    }
+                })
                 .register(RequestAdvancements.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
@@ -272,30 +277,6 @@ public final class QuestNet {
         }
     }
 
-    public static void sendDelta(EntityPlayerMP player, byte[] packed) {
-        channel.sendTo(new SyncDelta(packed), player);
-    }
-
-    public static final class SyncDelta implements ReflibMessage {
-        byte[] data = new byte[0];
-
-        public SyncDelta() {}
-
-        SyncDelta(byte[] data) {
-            this.data = data;
-        }
-
-        @Override
-        public void write(PacketBuffer buf) {
-            writeBlob(buf, data);
-        }
-
-        @Override
-        public void read(PacketBuffer buf) {
-            data = readBlob(buf);
-        }
-    }
-
     public static void sendHistory(EntityPlayerMP player, int undo, int redo, String undoLabel, String redoLabel) {
         channel.sendTo(new SyncHistory(undo, redo, undoLabel, redoLabel), player);
     }
@@ -338,6 +319,10 @@ public final class QuestNet {
 
     public static void sendProgress(EntityPlayerMP player, byte[] packed) {
         channel.sendTo(new SyncProgress(packed), player);
+    }
+
+    public static void language(String locale) {
+        channel.sendToServer(new ClientLanguage(locale));
     }
 
     public static void requestAdvancements() {
@@ -674,6 +659,26 @@ public final class QuestNet {
 
         @Override
         public void read(PacketBuffer buf) {}
+    }
+
+    public static final class ClientLanguage implements ReflibMessage {
+        String locale = "";
+
+        public ClientLanguage() {}
+
+        ClientLanguage(String locale) {
+            this.locale = locale;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            buf.writeString(locale);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            locale = buf.readString(16);
+        }
     }
 
     public static final class RequestAdvancements implements ReflibMessage {

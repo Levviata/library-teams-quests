@@ -64,18 +64,10 @@ public final class BookCodec {
 
     private static DataNode.Lst untranslatedKeys(QuestBook b) {
         List<DataNode> keys = new ArrayList<>();
-        for (String key : b.untranslated.keySet()) {
+        for (String key : b.untranslated) {
             keys.add(new DataNode.Str(key));
         }
         return new DataNode.Lst(keys);
-    }
-
-    public static DataNode.Compound chapterData(Chapter c) {
-        return writeChapter(c);
-    }
-
-    public static Chapter chapterFrom(DataNode.Compound c) {
-        return readChapter(c);
     }
 
     public static DataNode.Compound tableData(RewardTable t) {
@@ -281,7 +273,7 @@ public final class BookCodec {
         b.fallbackLocale = c.getString("locale", "en_us");
         for (DataNode key : c.getList("untranslated")) {
             if (key instanceof DataNode.Str text) {
-                b.untranslated.put(text.value(), "");
+                b.untranslated.add(text.value());
             }
         }
         b.settings = c.getCompound("settings");

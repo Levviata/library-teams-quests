@@ -29,6 +29,9 @@ import com.levviata.reflibquests.text.RichText;
 @SideOnly(Side.CLIENT)
 final class QuestPropertiesScreen extends SettingsScreen {
 
+    private final Entry titleRow;
+    private final Entry subtitleRow;
+
     private static final List<String> SHAPE_LABELS = List.of("Default", "Circle", "Square", "Rounded Square", "Diamond", "Pentagon",
             "Hexagon", "Octagon", "Heart", "Gear", "None");
     private static final List<String> SHAPE_NAMES = List.of("", "circle", "square", "rsquare", "diamond", "pentagon",
@@ -78,9 +81,9 @@ final class QuestPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Quest");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
+        titleRow = text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title")
                 .untranslated(Untranslated.quest(quest.id, "title"));
-        text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("A short line shown under the sections of the quest window.")
+        subtitleRow = text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("A short line shown under the sections of the quest window.")
                 .untranslated(Untranslated.quest(quest.id, "quest_subtitle"));
         IconPicker.decorate(choice("Icon", ChapterPropertiesScreen.ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
                 .tip("Custom icon")
@@ -242,13 +245,20 @@ final class QuestPropertiesScreen extends SettingsScreen {
     @Override
     protected void accepted() {
         boolean textChanged = !values.get("title").equals(initial.get("title")) || !values.get("subtitle").equals(initial.get("subtitle"));
-        if (textChanged) {
+        List<DataNode> confirmed = new ArrayList<>();
+        if (titleRow.confirmedUntranslated()) {
+            confirmed.add(new DataNode.Str("title"));
+        }
+        if (subtitleRow.confirmedUntranslated()) {
+            confirmed.add(new DataNode.Str("quest_subtitle"));
+        }
+        if (textChanged || !confirmed.isEmpty()) {
             List<DataNode> lines = new ArrayList<>();
             for (String line : quest.description) {
                 lines.add(new DataNode.Str(line));
             }
             TableEdits.send("set_text", DataNode.Compound.empty().with("id", quest.id).with("title", values.get("title"))
-                    .with("subtitle", values.get("subtitle")).with("desc", new DataNode.Lst(lines)));
+                    .with("subtitle", values.get("subtitle")).with("desc", new DataNode.Lst(lines)).with("confirmed", new DataNode.Lst(confirmed)));
         }
         for (Map.Entry<String, String> e : values.entrySet()) {
             String key = e.getKey();

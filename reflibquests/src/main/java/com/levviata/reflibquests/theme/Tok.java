@@ -86,7 +86,7 @@ public enum Tok {
     VALUE_COLOR("reflib_value_color_color", Kind.COLOR, "Option values", "Color code", "#FF26C6DA"),
     VALUE_INVALID("reflib_value_invalid_color", Kind.COLOR, "Option values", "Invalid", "#FFA50000"),
 
-    UNTRANSLATED_FILL("reflib_untranslated_fill", Kind.COLOR, "Translation", "Text the editing language has no translation for (editors only, drawn behind the text)", "#70FF7070"),
+    UNTRANSLATED_FILL("reflib_untranslated_fill", Kind.COLOR, "Translation", "Text your language has no translation for (editors only, drawn behind the text)", "#70FF0000"),
 
     BASE_COLOR("reflib_base_color", Kind.COLOR, "One color", "Base color (recolors every panel color not listed above)", ""),
 
