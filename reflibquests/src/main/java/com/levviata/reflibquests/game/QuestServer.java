@@ -73,6 +73,8 @@ public final class QuestServer {
     private byte[] bookBytes = new byte[0];
     /** Each online player's Minecraft language, as their client reported it. */
     private final java.util.Map<UUID, String> languages = new java.util.HashMap<>();
+    /** The fallback language each player chose; players who did not are not in it and get the book's. */
+    private final java.util.Map<UUID, String> fallbacks = new java.util.HashMap<>();
     /** The packed book per language other than the fallback one, built when a player of that language needs it. */
     private final java.util.Map<String, byte[]> localizedBytes = new java.util.HashMap<>();
     private PinStore pins = new PinStore();
@@ -262,21 +264,33 @@ public final class QuestServer {
         return languages.getOrDefault(player.getUniqueID(), book.fallbackLocale);
     }
 
+    private String fallbackOf(EntityPlayerMP player) {
+        return fallbacks.getOrDefault(player.getUniqueID(), book.fallbackLocale);
+    }
+
     private byte[] bookFor(EntityPlayerMP player) {
         String locale = languageOf(player);
+        String fallback = fallbackOf(player);
         if (locale.equals(book.fallbackLocale)) {
             return bookBytes;
         }
-        return localizedBytes.computeIfAbsent(locale, l -> {
+        return localizedBytes.computeIfAbsent(locale + "|" + fallback, k -> {
             QuestBook copy = BookCodec.read(BookCodec.write(book, idMapRaw)).book();
-            LangApply.view(copy, book.translations().getOrDefault(l, java.util.Map.of()), l);
+            LangApply.view(copy, book.translations().getOrDefault(locale, java.util.Map.of()), locale,
+                    book.translations().getOrDefault(fallback, java.util.Map.of()), fallback);
             return Gz.pack(BookCodec.write(copy, idMapRaw));
         });
     }
 
     /** The client's Minecraft language changed (or was just learned): send that player the book in it. */
-    public void handleLanguage(EntityPlayerMP player, String locale) {
-        if (!locale.matches("\\w{1,16}") || locale.equals(languages.put(player.getUniqueID(), locale))) {
+    public void handleLanguage(EntityPlayerMP player, String locale, String fallback) {
+        if (!locale.matches("\\w{1,16}") || !(fallback.isEmpty() || fallback.matches("\\w{1,16}"))) {
+            return;
+        }
+        String chosen = fallback.isEmpty() ? book.fallbackLocale : fallback;
+        boolean sameLanguage = locale.equals(languages.put(player.getUniqueID(), locale));
+        boolean sameFallback = chosen.equals(fallbacks.put(player.getUniqueID(), chosen));
+        if (sameLanguage && sameFallback) {
             return;
         }
         if (bookBytesStale) {

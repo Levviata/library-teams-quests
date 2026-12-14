@@ -55,9 +55,11 @@ final class PreferencesScreen extends SettingsScreen {
         number("Pinned Panel Y Offset", true, () -> String.valueOf(ClientPrefs.pinnedYInset), v -> ClientPrefs.pinnedYInset = Integer.parseInt(v)).defaults("2");
         choice("Pinned Tracker Visibility", ClientPrefs.TRACKER_MODES, () -> ClientPrefs.trackerVisibility, v -> ClientPrefs.trackerVisibility = v).defaults("Quests and Tasks");
         section("Translations");
-        text("Fallback Locale", () -> ClientPrefs.fallbackLocale, v -> ClientPrefs.fallbackLocale = v).tip("Not used yet.");
-        bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("Not used yet.").defaults("true");
-        text("Locale Override", () -> ClientPrefs.localeOverride, v -> ClientPrefs.localeOverride = v).tip("Only changes the language shown in the status line for now.\nQuest text follows Minecraft's language.");
+        text("Fallback Locale", () -> ClientPrefs.fallbackLocale, v -> ClientPrefs.fallbackLocale = v)
+                .tip("The language used for text that has no translation in your language, like en_us\nIf empty, the quest book's fallback language is used").defaults("");
+        bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("If true, text with no translation in your language is highlighted when you are in edit mode\nand your language isn't the fallback language").defaults("true");
+        text("Locale Override", () -> ClientPrefs.localeOverride, v -> ClientPrefs.localeOverride = v)
+                .tip("The language you read and edit quest text in, like en_us\nIf empty, your game language is used").defaults("");
         section("Change History Display");
         bool("Always Show Recent Changes", () -> ClientPrefs.alwaysShowHistory, v -> ClientPrefs.alwaysShowHistory = v).tip("Recent changes stay on the map and don't fade.").defaults("false");
         number("Recent Changes Show Time (seconds)", false, () -> String.valueOf(ClientPrefs.historySeconds), v -> ClientPrefs.historySeconds = Double.parseDouble(v)).defaults("5.00");

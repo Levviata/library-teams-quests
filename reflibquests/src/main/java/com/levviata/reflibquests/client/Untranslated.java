@@ -25,7 +25,7 @@ final class Untranslated {
 
     static boolean flagged(String key) {
         QuestBook b = ClientQuests.book();
-        return b != null && !b.untranslated.isEmpty() && ClientQuests.canEdit() && b.untranslated.contains(key);
+        return b != null && ClientPrefs.highlightMissing && !b.untranslated.isEmpty() && ClientQuests.canEdit() && b.untranslated.contains(key);
     }
 
     static boolean any(String... keys) {
@@ -68,6 +68,53 @@ final class Untranslated {
 
     static void wash(int x, int y, int w, int h) {
         Gui.drawRect(x, y, x + w, y + h, Theme.color(Tok.UNTRANSLATED_FILL));
+    }
+
+    /** The boxes washed since the tooltip was last asked for, each with its key: hovering one explains the red. */
+    private static final java.util.List<Object[]> WASHED = new java.util.ArrayList<>();
+
+    static void wash(Rect r, String key) {
+        wash(r.x(), r.y(), r.width(), r.height(), key);
+    }
+
+    /** Like {@link #wash(int, int, int, int)} for a box in screen coordinates, which also explains itself when hovered. */
+    static void wash(int x, int y, int w, int h, String key) {
+        wash(x, y, w, h);
+        if (WASHED.size() < 64) {
+            WASHED.add(new Object[] {new int[] {x, y, w, h}, key});
+        }
+    }
+
+    /**
+     * The two gray lines FTB Quests shows over missing text: which text has no translation in the player's language, and
+     * which language it falls back to. Empty when the mouse is over no washed box. Forgets the boxes, so ask once a frame.
+     */
+    static java.util.List<String> takeHover(int mouseX, int mouseY) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        QuestBook b = ClientQuests.book();
+        for (Object[] w : WASHED) {
+            int[] r = (int[]) w[0];
+            if (b != null && mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3]) {
+                lines.add("\u00a77\u00a7oNo translation for " + kind((String) w[1]) + " in current locale '" + TableEdits.language() + "'");
+                lines.add("\u00a77\u00a7oFalling back to '" + b.fallbackLocale + "'");
+                break;
+            }
+        }
+        WASHED.clear();
+        return lines;
+    }
+
+    private static String kind(String key) {
+        if (key.endsWith(".chapter_subtitle")) {
+            return "chapter subtitle";
+        }
+        if (key.endsWith(".quest_subtitle")) {
+            return "quest subtitle";
+        }
+        if (key.endsWith(".quest_desc")) {
+            return "quest description";
+        }
+        return "title";
     }
 
     static void washIf(String key, Rect r) {

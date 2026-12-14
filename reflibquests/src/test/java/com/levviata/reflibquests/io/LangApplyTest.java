@@ -65,6 +65,24 @@ class LangApplyTest {
     }
 
     @Test
+    void aPlayerFallbackShowsItsWordsWhereThePlayersLanguageLacksThem() {
+        QuestBook b = book();
+        b.translations().put("fr_fr", table("quest.q2.title", "Deuxieme"));
+        LangApply.view(b, german(b), "de_de", b.translations().get("fr_fr"), "fr_fr");
+        assertEquals("Anfang", b.chapters().get(0).title);
+        assertEquals("Deuxieme", b.quest("q2").title);
+        assertEquals(List.of("quest.q2.title"), List.copyOf(b.untranslated));
+    }
+
+    @Test
+    void aPlayerWhoseFallbackIsTheirOwnLanguageSeesNoRed() {
+        QuestBook b = book();
+        LangApply.view(b, german(b), "de_de", german(b), "de_de");
+        assertEquals("Anfang", b.chapters().get(0).title);
+        assertTrue(b.untranslated.isEmpty());
+    }
+
+    @Test
     void anEditIsSavedToThePlayersLanguageOnly() {
         QuestBook b = book();
         LangApply.Edit edit = LangApply.Edit.begin(b, "de_de");

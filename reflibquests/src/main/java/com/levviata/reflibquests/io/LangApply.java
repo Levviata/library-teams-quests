@@ -42,14 +42,30 @@ public final class LangApply {
      * texts that language has no translation for.
      */
     public static void view(QuestBook copy, Map<String, DataNode> table, String locale) {
+        view(copy, table, locale, Map.of(), copy.fallbackLocale);
+    }
+
+    /**
+     * Like {@link #view(QuestBook, Map, String)} for a player who chose a fallback language of their own: text the player's
+     * language lacks shows that language's words, or the book's when it has none either.
+     */
+    public static void view(QuestBook copy, Map<String, DataNode> table, String locale, Map<String, DataNode> fallbackTable, String fallbackLocale) {
         copy.untranslated.clear();
         if (locale.equals(copy.fallbackLocale)) {
             return;
         }
         copy.reindex();
-        for (String key : LangKeys.all(copy)) {
-            if (!table.containsKey(key) && !LangKeys.current(copy, key).isEmpty()) {
-                copy.untranslated.add(key);
+        boolean own = !fallbackLocale.equals(copy.fallbackLocale);
+        if (!locale.equals(fallbackLocale)) {
+            for (String key : LangKeys.all(copy)) {
+                boolean has = own && fallbackTable.containsKey(key)
+                        ? !text(fallbackTable.get(key)).isEmpty() : !LangKeys.current(copy, key).isEmpty();
+                if (!table.containsKey(key) && has) {
+                    copy.untranslated.add(key);
+                }
+            }
+            if (own) {
+                apply(copy, fallbackTable);
             }
         }
         apply(copy, table);

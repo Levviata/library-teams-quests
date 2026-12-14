@@ -1312,6 +1312,12 @@ final class QuestBookWidget extends Widget {
         drawMenu(fr, mouseX, mouseY);
         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
         List<String> tip = computeTooltip(mouseX, mouseY);
+        List<String> missingText = Untranslated.takeHover(mouseX, mouseY);
+        if (!missingText.isEmpty()) {
+            List<String> joined = new ArrayList<>(tip == null ? List.of() : tip);
+            joined.addAll(missingText);
+            tip = joined;
+        }
         boolean overMenu = !menu.isEmpty() && menuRect(menu).contains(mouseX, mouseY);
         ScaledResolution res = new ScaledResolution(mc());
         if (!detailOpen() || searching || !menu.isEmpty()) {
@@ -1802,8 +1808,9 @@ final class QuestBookWidget extends Widget {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), Theme.chrome(0xFF4C5055));
             }
             // The header shows the title of the chapter it stands for, or else the group's own title.
-            if (untranslated(parentChapter != null ? Untranslated.chapter(parentChapter.id, "title") : Untranslated.group(g.id))) {
-                Untranslated.wash(row);
+            String headerKey = parentChapter != null ? Untranslated.chapter(parentChapter.id, "title") : Untranslated.group(g.id);
+            if (untranslated(headerKey)) {
+                Untranslated.wash(row, headerKey);
             }
 
             if (!Ui.questsGui(open ? "arrow_expanded" : "arrow_collapsed", row.x() + 3, row.y() + 4, 8, 8, 0xFFDDDDDD)) {
@@ -1964,7 +1971,7 @@ final class QuestBookWidget extends Widget {
             Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, Theme.chrome(0xFF4C4F55));
         }
         if (untranslated(Untranslated.chapter(c.id, "title"))) {
-            Untranslated.wash(row);
+            Untranslated.wash(row, Untranslated.chapter(c.id, "title"));
         }
 
         int tx = row.x() + 15 + indent;
@@ -4163,7 +4170,7 @@ final class QuestBookWidget extends Widget {
                 // Only as wide as the text itself (or its window, while a long title scrolls).
                 int shownWidth = Math.min(fullWidth, maxTitle);
                 int left = fullWidth <= maxTitle ? r.x() + r.width() / 2 - fullWidth / 2 : r.x() + margin;
-                Untranslated.wash(left - 2, r.y() + 5, shownWidth + 4, 12);
+                Untranslated.wash(left - 2, r.y() + 5, shownWidth + 4, 12, Untranslated.quest(q.id, "title"));
             }
             if (fullWidth <= maxTitle) {
                 Ui.drawText(fr, title, r.x() + r.width() / 2 - fullWidth / 2, r.y() + 7, 0xBBBBBB, maxTitle, false);
@@ -4504,7 +4511,7 @@ final class QuestBookWidget extends Widget {
                 y += 18;
             } else if (!subText.isEmpty()) {
                 if (!q.subtitle.isEmpty() && untranslated(Untranslated.quest(q.id, "quest_subtitle"))) {
-                    Untranslated.wash(r.x() + 4, y + 1, r.width() - 8, 13);
+                    Untranslated.wash(r.x() + 4, y + 1, r.width() - 8, 13, Untranslated.quest(q.id, "quest_subtitle"));
                 }
                 String sub = "§o" + subText;
                 int sw = Math.min(Ui.width(fr, sub), r.width() - 12);
@@ -4530,7 +4537,7 @@ final class QuestBookWidget extends Widget {
                 descPage = Math.max(0, Math.min(pages - 1, descPage));
                 final QuestBook shownBook = book;
                 if (untranslated(Untranslated.quest(q.id, "quest_desc"))) {
-                    Untranslated.wash(r.x() + 4 + (eye ? 14 : 0), y - 2, dw + 6, lay.height() + 4);
+                    Untranslated.wash(r.x() + 4 + (eye ? 14 : 0), y - 2, dw + 6, lay.height() + 4, Untranslated.quest(q.id, "quest_desc"));
                 }
                 DescriptionView.draw(fr, lay, r.x() + 7 + (eye ? 14 : 0), y, lastMouseX, lastMouseY, (box, click, hover) ->
                         addHit(new Rect(box[0], box[1], box[2], box[3]), click == null ? () -> { } : () -> onLink(shownBook, click),

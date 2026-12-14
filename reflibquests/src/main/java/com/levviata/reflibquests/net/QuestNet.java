@@ -92,7 +92,7 @@ public final class QuestNet {
                 .register(ClientLanguage.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
-                        qs.handleLanguage(c.sender(), m.locale);
+                        qs.handleLanguage(c.sender(), m.locale, m.fallback);
                     }
                 })
                 .register(RequestAdvancements.class, Side.SERVER, (m, c) -> {
@@ -321,8 +321,8 @@ public final class QuestNet {
         channel.sendTo(new SyncProgress(packed), player);
     }
 
-    public static void language(String locale) {
-        channel.sendToServer(new ClientLanguage(locale));
+    public static void language(String locale, String fallback) {
+        channel.sendToServer(new ClientLanguage(locale, fallback));
     }
 
     public static void requestAdvancements() {
@@ -663,21 +663,26 @@ public final class QuestNet {
 
     public static final class ClientLanguage implements ReflibMessage {
         String locale = "";
+        /** The fallback language the player chose in the preferences; empty means the book's. */
+        String fallback = "";
 
         public ClientLanguage() {}
 
-        ClientLanguage(String locale) {
+        ClientLanguage(String locale, String fallback) {
             this.locale = locale;
+            this.fallback = fallback;
         }
 
         @Override
         public void write(PacketBuffer buf) {
             buf.writeString(locale);
+            buf.writeString(fallback);
         }
 
         @Override
         public void read(PacketBuffer buf) {
             locale = buf.readString(16);
+            fallback = buf.readString(16);
         }
     }
 

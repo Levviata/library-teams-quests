@@ -131,7 +131,19 @@ final class TableEdits {
 
     /** The language the player's client shows, which is the one an edit writes its text in. */
     static String language() {
+        ClientPrefs.ensureLoaded();
+        String own = ClientPrefs.localeOverride.strip().toLowerCase(java.util.Locale.ROOT);
+        if (own.matches("[a-z]{2}_[a-z]{2}")) {
+            return own;
+        }
         return Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage().getLanguageCode().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The fallback language the player chose in the preferences, or empty to use the book's. */
+    static String fallbackLanguage() {
+        ClientPrefs.ensureLoaded();
+        String own = ClientPrefs.fallbackLocale.strip().toLowerCase(java.util.Locale.ROOT);
+        return own.matches("[a-z]{2}_[a-z]{2}") ? own : "";
     }
 
     /** A book from the server still flags the texts of edits that are waiting to be sent; they no longer count as untranslated. */
@@ -390,9 +402,9 @@ final class TableEdits {
             fileChecked = true;
             loadFile();
         }
-        if (ClientQuests.ready() && !language().equals(sentLanguage)) {
-            sentLanguage = language();
-            QuestNet.language(sentLanguage);
+        if (ClientQuests.ready() && !(language() + "|" + fallbackLanguage()).equals(sentLanguage)) {
+            sentLanguage = language() + "|" + fallbackLanguage();
+            QuestNet.language(language(), fallbackLanguage());
         }
         if (PENDING.isEmpty()) {
             return;
