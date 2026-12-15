@@ -1,6 +1,6 @@
 A 1.12.2 Cleanroom quest mod that takes features and visuals from FTB Quests 1.12.2 and 26.1.2 with my original LevviataInc features in the mix.
 
-Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) and [Library](https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) for 26.1.2. Put their jar inside .minecraft/reflib-supplied (".minecraft" is usually the folder of the instance if you can't find it), otherwise you won't get the full picture, visually at least.
+Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) and [Library](https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) for 26.1.2. Put their jar inside .minecraft/reflib-supplied (".minecraft" is usually the folder of the instance if you can't find it), the mod depends on these.
 
 <details>
  <summary><h2>Features</h2></summary>
