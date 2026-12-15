@@ -4,17 +4,20 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
 
 <details>
  <summary><h2>Features</h2></summary>
-    <em>from commit 17a519a3f98c20b9c760a8ac1ea42036d1adc7ca</em>
+    <em>from commit 22b3079e99894c2fda247203836de4eb2e34eb10 (1.0.0)</em>
   <ul>
     <li>Ecosystem
       <ul>
         <li>Minecraft 1.12.2 Cleanroom</li>
-        <li>Reflib library, Reflib Quests and Reflib Teams</li>
+        <li>Reference Library, Referred Quests and Referred Teams</li>
+        <li>Game Stages API support (optional)</li>
+        <li>Custom task API for mods and GroovyScript</li> (new)
       </ul>
     </li>
     <li>Tasks types
       <ul>
         <li>Item, with Item List, NBT Mode, Ignore Damage and Ignore Metadata</li> (new options)
+        <li>Task Screen Only option for item tasks</li> (new)
         <li>Fluid</li>
         <li>Forge Energy</li>
         <li>XP Levels</li>
@@ -25,11 +28,18 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Visit Dimension</li>
         <li>Visit Biome</li>
         <li>Find Structure (vanilla and HBM NTM:CE)</li>
-        <li>Observation</li>
+        <li>Observation, including liquids and the All Fluids match list</li>
         <li>Interaction</li>
         <li>Stat</li>
-        <li>Stage</li>
-        <li>Custom</li>
+        <li>Stage (needs Game Stages)</li>
+        <li>Custom, with ID and Max Progress</li>
+        <li>Copy Task for every task type</li>
+      </ul>
+    </li>
+    <li>Task Screens
+      <ul>
+        <li>Task Screen in 1x1, 3x3, 5x5 and 7x7, shows a task and takes items for it</li>
+        <li>Task Screen Configurator</li>
       </ul>
     </li>
     <li>Rewards types
@@ -44,8 +54,9 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>XP Levels</li>
         <li>Advancement</li>
         <li>Toast</li>
-        <li>Stage</li>
+        <li>Stage (needs Game Stages)</li>
         <li>Custom</li>
+        <li>Copy and paste rewards, table rewards too</li> (new)
       </ul>
     </li>
     <li>Reward tables and crates
@@ -54,6 +65,8 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Weight groups</li> (new)
         <li>Empty weight and loot size</li>
         <li>Loot crates, including drops from mobs and bosses</li>
+        <li>Loot crate presets (common, uncommon, rare, epic, legendary)</li> (new)
+        <li>Export and import reward tables from a chest</li>
       </ul>
     </li>
     <li>Quest rules
@@ -62,10 +75,12 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Max completable dependents</li>
         <li>Linear and flexible progression</li>
         <li>Sequential tasks</li>
-        <li>Repeatable quests with cooldown</li>
+        <li>Repeatable quests with cooldown, per player (same team progress, own cooldown for each member)</li> (new)
         <li>Optional quests</li>
         <li>Visibility and hiding options</li>
         <li>Reward auto-claim controls</li>
+        <li>Pause progression, rewards earned while paused are held</li> (new)
+        <li>Check Dependencies on Load</li> (new)
       </ul>
     </li>
     <li>Editor
@@ -73,15 +88,17 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Chapters and chapter groups</li> (chapters can also be embedded inside a chapter group)
         <li>Quest, chapter, book and image properties</li>
         <li>10 quest shapes, size and icon scaling</li>
-        <li>Description editor with rich text and page breaks</li>
-        <li>Bezier dependency lines</li>
+        <li>Description editor with rich text, page breaks, text creation, paintings and animated textures</li>
+        <li>Dependency lines edited like osu!lazer sliders: any number of control points, Linear, Bezier, Perfect curve and B-spline</li> (new)
         <li>Visual presets</li>
         <li>Linked quests</li>
+        <li>Move quests, images and links between chapters</li> (new)
         <li>Chapter images with text, click actions, position lock and layering</li>
         <li>Grid with adjustable scale and snapping</li>
         <li>Box selection, multi-move and copy/paste</li>
         <li>Undo, redo and history changelog</li>
         <li>Tags</li>
+        <li>Editor permission node, edit mode is decided by the server</li>
       </ul>
     </li>
     <li>Selectors
@@ -93,16 +110,26 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
         <li>Search, sorting and ID entry</li> (sorting and ID button are new)
       </ul>
     </li>
+    <li>Localization
+      <ul>
+        <li>Everyone sees and edits the quest book in their own language</li> (new)
+        <li>Fallback Locale and Locale Override</li> (new)
+        <li>Red tint on text the fallback locale is missing, for editors</li> (new)
+        <li>Carried text saved in quests/carried_text.json5</li> (new)
+      </ul>
+    </li>
     <li>Player interface
       <ul>
         <li>Quest book item, key binding and inventory button</li>
         <li>Chapter sidebar</li>
         <li>Quest search</li>
-        <li>Pinned quest tracker and auto-pin</li>
+        <li>Pinned quest tracker and auto-pin, with a key to cycle its mode</li>
         <li>Claim all</li>
+        <li>Emergency items, claimed from the ender chest button of the quest book</li> (new)
         <li>Completion toasts and alert marks</li>
         <li>JEI recipe view</li>
         <li>Player preferences</li>
+        <li>Rebindable book hotkeys</li>
         <li>Key reference panel</li>
       </ul>
     </li>
@@ -129,8 +156,20 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     <li>Commands
       <ul>
         <li><code>/rquests</code> for list, info, check, submit, claim, complete, reset, reload, lock, block rewards, problems and export</li>
+        <li><code>/rquests</code> editing_mode, pause_progression, open_book, change_progress, clear_item_display_cache and held_rewards (list, give, discard)</li>
+        <li>Export and import reward tables to and from a chest</li>
         <li>Delete empty reward tables</li>
-        <li>Generate a chapter with all items</li>
+        <li>Generate a chapter from the entire creative list, your inventory or a chest</li>
+      </ul>
+    </li>
+    <li>Security and reliability
+      <ul>
+        <li>Network limits for what clients send, and per operation limits (both configurable)</li>
+        <li>Journaled reward delivery, a crash can't eat rewards</li>
+        <li>Quest book on death is saved the moment you die</li>
+        <li>Broken progress files are set aside and the backup is tried</li>
+        <li>Persistent player tags, one file per player, works for offline players too</li> (new)
+        <li>Zip backups with a limit of 10 files</li>
       </ul>
     </li>
   </ul>
