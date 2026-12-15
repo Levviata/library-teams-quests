@@ -1,3 +1,4 @@
+# Referred Quests
 A 1.12.2 Cleanroom quest mod that takes features and visuals from FTB Quests 1.12.2 and 26.1.2 with my original LevviataInc features in the mix.
 
 Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) and [Library](https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) for 26.1.2. Put their jar inside .minecraft/reflib-supplied (".minecraft" is usually the folder of the instance if you can't find it), the mod depends on these.
@@ -184,6 +185,50 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     <p></p> To export, run /rquests export (or /rq export) with cheats enabled. Save Now (to Server) also exports your quest book (needs Edit Mode on).
     <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
 </details>
+
+# Referred Teams (reflibteams)
+
+Party teams that depends on Reference Library. Server side only.
+
+Mod id `reflibteams`, version 1.0.0, Minecraft 1.12.2 Cleanroom. Needs [Reference Library](README-library.md) (API level 3). Players don't need it installed, it works on the server alone.
+
+## What it does
+It installs itself as the team provider of reflib, so every mod that asks reflib for teams (Referred Quests uses it for shared quest progress) now sees parties instead of everybody being alone. If another mod already provides teams, it logs it and steps aside.
+
+## Parties
+- Create a party, invite players, join, leave, kick, disband, info, list and invites.
+- Names are 3 to 24 characters, the owner is the creator, and invites last 5 minutes.
+- Largest party size is configurable (default 8, from 2 to 64, owner included).
+- Party members share the quest progress (the shared progress is handled by Referred Quests).
+
+## Command
+`/rteam` (alias `/party`), usable by every player, no op needed.
+
+```
+/rteam create <name>
+/rteam invite <player>
+/rteam join <party>
+/rteam leave
+/rteam kick <player>
+/rteam disband
+/rteam info
+/rteam list
+/rteam invites
+```
+
+Player names autocomplete on `invite` and `kick`.
+
+## Files and config
+- Parties are saved in the world at `data/reflibteams/parties.snbt`, written on server stop and every 30 seconds when something changed.
+- A file that can't be read is not touched, the server starts with no parties and says so in the log.
+- Config: `maxMembers` (default 8).
+
+# Reference Library (reflib)
+
+Shared infrastructure library for 1.12.2 Cleanroom reimplementations of modern mods (only reference is taken). It is the base that Referred Quests and Referred Teams are built on, and it is the one mod the others have to find first.
+
+## License (all)
+LGPL-2.1-only. Author: Levviata.
 
 ### disclaimer
 No code, assets, or anything else proprietary and copyrighted by FTB is shipped. You supply their assets under .minecraft/reflib-supplied and they are used in the code.
