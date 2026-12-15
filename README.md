@@ -6,7 +6,7 @@
 </div>
 
 
-A feature-rich 1.12.2 Cleanroom quest mod, even has features you wouldn't even think about.
+A feature-rich and modern quest mod for 1.12.2 Cleanroom built on Referency Library. 
 
 Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) and [Library](https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) for 26.1.2. Put their jar inside .minecraft/reflib-supplied (".minecraft" is usually the folder of the instance if you can't find it), the mod depends on these.
 
