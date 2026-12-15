@@ -4,7 +4,10 @@ plugins {
 }
 
 group = 'com.levviata'
-version = '1.0.0'
+// Follows the root project's version (computed from git tags); evaluated lazily, when the jar is named.
+version = new Object() {
+    @Override String toString() { rootProject.version.toString() }
+}
 
 base {
     archivesName = 'reflibquests'
@@ -82,4 +85,12 @@ test {
 
 tasks.withType(JavaExec).configureEach {
     systemProperty 'foundation.loadsall', 'true'
+}
+
+// mcmod.info carries @MOD_VERSION@, filled in from the same version as the jar name.
+processResources {
+    inputs.property('modVersion', providers.provider { rootProject.version.toString() })
+    filesMatching('mcmod.info') {
+        filter { String line -> line.replace('@MOD_VERSION@', rootProject.version.toString()) }
+    }
 }

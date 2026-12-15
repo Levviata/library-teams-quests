@@ -77,10 +77,12 @@ public final class QuestServer {
     private boolean emergencySeen;
     private DataNode emergencyItemsSeen;
     private long emergencyCooldownSeen;
-    private boolean bookDirty;
+    // Written by the server thread and by the save thread (a failed save marks the book dirty again).
+    private volatile boolean bookDirty;
     private long resyncAt;
     private long resyncFirstAt;
-    private boolean backedUp;
+    // Set on the save thread, read on the save thread and, after it is joined, on the server thread.
+    private volatile boolean backedUp;
     private final Map<UUID, TeamProgress> teams = new LinkedHashMap<>();
     private final Set<UUID> dirty = new HashSet<>();
 

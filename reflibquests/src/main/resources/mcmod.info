@@ -1,7 +1,7 @@
 [{
 	"modid": "reflibquests",
 	"name": "Referred Quests",
-	"version": "1.0.0",
+	"version": "@MOD_VERSION@",
 	"mcversion": "1.12.2",
 	"description": "A modern quest mod for 1.12.2 Cleanroom built on Referency Library. Not affiliated with any other quest mod.",
 	"authorList": ["Levviata"],
