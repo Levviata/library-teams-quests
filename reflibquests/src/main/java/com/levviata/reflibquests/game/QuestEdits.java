@@ -245,6 +245,11 @@ final class QuestEdits {
                 return addTask(ed, player, a);
             case "add_reward":
                 return addReward(ed, player, a);
+            case "import_table": {
+                com.levviata.reflibquests.model.Definitions.RewardTable src = com.levviata.reflibquests.io.BookCodec.tableFrom(a.getCompound("table"));
+                src.raw = a.getCompound("raw");
+                return ed.importTable(a.getString("title", ""), src);
+            }
             case "create_table":
                 return ed.createTable(a.getString("title", ""), a.getString("id", "")) != null ? null : "That table name won't work.";
             case "rename_table":
@@ -364,7 +369,12 @@ final class QuestEdits {
 
     @Nullable
     private static DataNode.Compound heldItem(EntityPlayerMP player) {
-        ItemStack held = player.getHeldItemMainhand();
+        return itemParams(player.getHeldItemMainhand());
+    }
+
+    /** The parameters of an item reward or task for a stack (the item with its metadata and NBT, and the stack's count); null for an empty stack. */
+    @Nullable
+    static DataNode.Compound itemParams(ItemStack held) {
         if (held.isEmpty() || held.getItem().getRegistryName() == null) {
             return null;
         }

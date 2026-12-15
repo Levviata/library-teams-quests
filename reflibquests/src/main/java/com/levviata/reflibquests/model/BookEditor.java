@@ -2801,4 +2801,61 @@ public final class BookEditor {
         WeightGroups.normalize(t);
         return Result.OK;
     }
+
+    /**
+     * Adds a copy of {@code src} to the book as a new table called {@code title}. The table's and the entries' ids are kept
+     * when they are free and made new when they are not, and the weight groups follow their entries. When anything is wrong
+     * nothing is added.
+     *
+     * @return why it was refused, or null
+     */
+    public String importTable(String title, RewardTable src) {
+        String name = clean(title, MAX_TITLE);
+        if (name == null || name.isEmpty()) {
+            return "That table name won't work.";
+        }
+        if (src.entries.size() > MAX_TABLE_ENTRIES) {
+            return "A reward table holds up to " + MAX_TABLE_ENTRIES + " entries, and this one has " + src.entries.size() + ".";
+        }
+        if (!(src.emptyWeight >= 0 && src.emptyWeight <= MAX_WEIGHT) || src.lootSize < 0 || src.lootSize > 100) {
+            return "The table's empty weight or loot size is out of range.";
+        }
+        RewardTable made = createTable(name, src.id);
+        if (made == null) {
+            return "That table name won't work.";
+        }
+        made.emptyWeight = src.emptyWeight;
+        made.lootSize = src.lootSize;
+        made.raw = src.raw;
+        java.util.Map<String, String> ids = new java.util.HashMap<>();
+        int number = 0;
+        for (Definitions.WeightedReward w : src.entries) {
+            number++;
+            Reward r = w.reward();
+            String id = addTableEntry(made.id, r.type(), r.params().without("weight"), w.weight(), r.id());
+            if (id == null) {
+                book.tables().remove(made.id);
+                return "Entry " + number + " can't be used as a reward in a table (" + r.type() + ").";
+            }
+            ids.put(r.id(), id);
+        }
+        if (!src.groups.isEmpty()) {
+            List<Definitions.WeightGroup> mapped = new java.util.ArrayList<>();
+            for (Definitions.WeightGroup g : src.groups) {
+                List<String> members = new java.util.ArrayList<>();
+                for (String member : g.members()) {
+                    if (ids.containsKey(member)) {
+                        members.add(ids.get(member));
+                    }
+                }
+                mapped.add(g.withMembers(members));
+            }
+            List<DataNode> groups = DataNode.Compound.empty().with("groups", WeightGroups.write(mapped)).getList("groups");
+            if (setTableGroups(made.id, groups, DataNode.Compound.empty()) != Result.OK) {
+                book.tables().remove(made.id);
+                return "The table's weight groups are not valid.";
+            }
+        }
+        return null;
+    }
 }

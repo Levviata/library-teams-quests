@@ -6,16 +6,23 @@
 package com.levviata.reflibquests.game;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+
+import javax.annotation.Nullable;
 
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
+import net.minecraftforge.items.IItemHandler;
 
 import com.levviata.reflibquests.ReflibQuestsMod;
 import com.levviata.reflibquests.model.ChangeProgress;
@@ -23,6 +30,7 @@ import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
+import com.levviata.reflibquests.model.Definitions.RewardTable;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.QuestRules;
 import com.levviata.reflibquests.model.TeamProgress;
@@ -30,8 +38,12 @@ import com.levviata.reflibquests.model.TeamProgress;
 public final class QuestCommand extends CommandBase {
 
     private static final List<String> PLAYER = List.of("list", "info", "check", "submit", "claim", "claimall", "open_book");
-    private static final List<String> ADMIN = List.of("complete", "reset", "reload", "lock", "blockrewards", "problems", "export", "delete_empty_reward_tables", "generate_chapter_with_all_items_in_game",
+    private static final List<String> ADMIN = List.of("complete", "reset", "reload", "lock", "blockrewards", "problems", "export", "delete_empty_reward_tables", "generate_chapter",
+            "export_reward_table_to_chest", "import_reward_table_from_chest",
             "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache");
+    /** The name {@code generate_chapter from_entire_creative_list} had before it had a form for each source; it still works, and is not listed. */
+    private static final String OLD_GENERATE = "generate_chapter_with_all_items_in_game";
+    private static final List<String> GENERATE_SOURCES = List.of("from_entire_creative_list", "from_player_inventory", "from_inventory");
 
     @Override
     public String getName() {
@@ -46,7 +58,9 @@ public final class QuestCommand extends CommandBase {
     @Override
     public String getUsage(ICommandSender sender) {
         return "/rquests <list|info <quest>|check <task>|submit <task>|claim <reward> [choice]|claimall|open_book [player] [quest]>"
-                + " (admin: complete|reset <quest|all> [player], reload, lock|blockrewards <true|false> [player], problems, export, delete_empty_reward_tables, generate_chapter_with_all_items_in_game,"
+                + " (admin: complete|reset <quest|all> [player], reload, lock|blockrewards <true|false> [player], problems, export, delete_empty_reward_tables,"
+                + " generate_chapter <from_entire_creative_list|from_player_inventory|from_inventory [x y z]>,"
+                + " export_reward_table_to_chest <table> [x y z], import_reward_table_from_chest <name> [x y z],"
                 + " editing_mode|pause_progression [true|false] [player], change_progress <reset|reset_deps|complete|complete_deps> [player|*] [id],"
                 + " clear_item_display_cache)";
     }
@@ -115,6 +129,27 @@ public final class QuestCommand extends CommandBase {
                     ids.add(q.id);
                 }
                 return getListOfStringsMatchingLastWord(args, ids);
+            }
+        }
+        if (sub.equals("export_reward_table_to_chest")) {
+            if (args.length == 2) {
+                List<String> names = new ArrayList<>();
+                for (RewardTable t : QuestServer.get() == null ? List.<RewardTable>of() : QuestServer.get().book().tables().values()) {
+                    names.add(t.id);
+                    names.add(t.filename);
+                }
+                return getListOfStringsMatchingLastWord(args, names);
+            }
+            if (args.length >= 3 && args.length <= 5) {
+                return getTabCompletionCoordinate(args, 2, pos);
+            }
+        }
+        if (sub.equals("generate_chapter")) {
+            if (args.length == 2) {
+                return getListOfStringsMatchingLastWord(args, GENERATE_SOURCES);
+            }
+            if (args[1].equalsIgnoreCase("from_inventory") && args.length >= 3 && args.length <= 5) {
+                return getTabCompletionCoordinate(args, 2, pos);
             }
         }
         return List.of();
@@ -220,6 +255,125 @@ public final class QuestCommand extends CommandBase {
         ReflibQuestsMod.LOGGER.info("{} ran /rquests change_progress {}", sender.getName(), String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)));
     }
 
+    /** The player running a command that changes the book, once they are in edit mode; null after telling them to turn it on. */
+    @Nullable
+    private static EntityPlayerMP editor(QuestServer qs, ICommandSender sender) throws CommandException {
+        EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        if (!qs.isEditing(player)) {
+            QuestNet.sendEditRefused(player);
+            return null;
+        }
+        return player;
+    }
+
+    /** A reward table by its id or its file name. */
+    private static RewardTable findTable(QuestServer qs, String key) throws CommandException {
+        RewardTable table = qs.book().tables().get(key.toUpperCase(Locale.ROOT));
+        if (table == null) {
+            for (RewardTable t : qs.book().tables().values()) {
+                if (t.filename.equalsIgnoreCase(key)) {
+                    table = t;
+                }
+            }
+        }
+        if (table == null) {
+            throw new CommandException("There is no reward table called " + RewardTableChest.escaped(key));
+        }
+        return table;
+    }
+
+    /** The coordinates that end the arguments, or null when there are none. {@code args.length} is {@code first} or {@code first + 3}. */
+    @Nullable
+    private static BlockPos optionalPos(ICommandSender sender, String[] args, int first, String usage) throws CommandException {
+        if (args.length == first) {
+            return null;
+        }
+        if (args.length != first + 3) {
+            throw new WrongUsageException(usage);
+        }
+        return parseBlockPos(sender, args, first, false);
+    }
+
+    private void exportTable(QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
+        String usage = "/rquests export_reward_table_to_chest <table> [x y z]";
+        EntityPlayerMP player = editor(qs, sender);
+        if (player == null) {
+            return;
+        }
+        RewardTable table = findTable(qs, arg(args, 1));
+        BlockPos pos = optionalPos(sender, args, 2, usage);
+        IItemHandler inventory = RewardTableChest.inventoryAt(player, pos);
+        int slots = RewardTableChest.export(qs, table, inventory);
+        done(sender, "Reward table exported", (table.title.isEmpty() ? table.id : table.title) + ": " + (slots - 1) + " entries");
+    }
+
+    private void importTable(QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
+        EntityPlayerMP player = editor(qs, sender);
+        if (player == null) {
+            return;
+        }
+        arg(args, 1);
+        // The name can hold spaces, so three numbers (or ~) at the end are read as the coordinates.
+        BlockPos pos = null;
+        int nameEnd = args.length;
+        if (args.length >= 5) {
+            try {
+                pos = parseBlockPos(sender, args, args.length - 3, false);
+                nameEnd = args.length - 3;
+            } catch (CommandException ex) {
+                pos = null;
+            }
+        }
+        String name = String.join(" ", Arrays.copyOfRange(args, 1, nameEnd));
+        if (qs.isSaving()) {
+            throw new CommandException("The quest book is being saved. Try again in a moment.");
+        }
+        RewardTableChest.Read read = RewardTableChest.read(RewardTableChest.inventoryAt(player, pos));
+        if (!qs.importTable(player, name, read.table())) {
+            // The edit said why it was refused.
+            return;
+        }
+        done(sender, "Reward table imported", name + ": " + read.table().entries.size() + " entries");
+        if (!read.plain() && read.found() < read.expected()) {
+            say(sender, "Warning: the table was exported with " + read.expected() + " entries and only " + read.found() + " were in the inventory.");
+        }
+        if (read.ignored() > 0) {
+            say(sender, "Warning: " + read.ignored() + " other stack(s) in the inventory were not part of the table and were skipped.");
+        }
+    }
+
+    private void generateChapter(QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
+        String usage = "/rquests generate_chapter <from_entire_creative_list|from_player_inventory|from_inventory [x y z]>";
+        EntityPlayerMP player = editor(qs, sender);
+        if (player == null) {
+            return;
+        }
+        String source = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        List<ItemStack> stacks = new ArrayList<>();
+        switch (source) {
+            case "from_entire_creative_list":
+                stacks = qs.creativeListStacks();
+                break;
+            case "from_player_inventory":
+                stacks.addAll(player.inventory.mainInventory);
+                break;
+            case "from_inventory": {
+                IItemHandler inventory = RewardTableChest.inventoryAt(player, optionalPos(sender, args, 2, usage));
+                for (int i = 0; i < inventory.getSlots(); i++) {
+                    stacks.add(inventory.getStackInSlot(i));
+                }
+                break;
+            }
+            default:
+                throw new WrongUsageException(usage);
+        }
+        int made = qs.generateItemChapter(stacks);
+        if (made == 0) {
+            throw new CommandException("No suitable items were found for a chapter.");
+        }
+        done(sender, "Chapter generated", made + " item quests");
+    }
+
     private static void say(ICommandSender sender, String text) {
         sender.sendMessage(new TextComponentString(text));
     }
@@ -234,7 +388,7 @@ public final class QuestCommand extends CommandBase {
             throw new WrongUsageException(getUsage(sender));
         }
         String sub = args[0].toLowerCase();
-        if (ADMIN.contains(sub) && !Permissions.isEditor(sender)) {
+        if ((ADMIN.contains(sub) || sub.equals(OLD_GENERATE)) && !Permissions.isEditor(sender)) {
             throw new CommandException("You need permission level 2 or the reflibquests.editor permission for /rquests " + sub);
         }
         switch (sub) {
@@ -276,8 +430,17 @@ public final class QuestCommand extends CommandBase {
                     }
                 }
                 return;
-            case "generate_chapter_with_all_items_in_game":
-                say(sender, "Generated a chapter with " + qs.generateItemChapter() + " item quests.");
+            case "generate_chapter":
+                generateChapter(qs, sender, args);
+                return;
+            case OLD_GENERATE:
+                generateChapter(qs, sender, new String[] {"generate_chapter", GENERATE_SOURCES.get(0)});
+                return;
+            case "export_reward_table_to_chest":
+                exportTable(qs, sender, args);
+                return;
+            case "import_reward_table_from_chest":
+                importTable(qs, sender, args);
                 return;
             case "delete_empty_reward_tables":
                 deleteEmptyTables(qs, getCommandSenderAsPlayer(sender), sender);

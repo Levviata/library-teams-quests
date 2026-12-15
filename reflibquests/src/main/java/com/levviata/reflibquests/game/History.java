@@ -105,7 +105,7 @@ final class History {
         Open o = new Open(op);
         String id = a.getString("id", "");
         switch (op) {
-            case "create_chapter", "create_table", "create_group", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
+            case "create_chapter", "create_table", "import_table", "create_group", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
             case "set_chapter_group" -> o.chapterIds.add(id);
             case "delete_group" -> {
                 for (Chapter c : book.chapters()) {
@@ -457,6 +457,8 @@ final class History {
             case "rename_chapter":
             case "set_chapter_prop":
                 return "Changed a chapter";
+            case "import_table":
+                return "Imported a reward table";
             case "create_table":
             case "rename_table":
             case "delete_table":

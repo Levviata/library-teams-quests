@@ -9,13 +9,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 import javax.annotation.Nullable;
 
@@ -615,52 +609,118 @@ public final class QuestServer {
         }
     }
 
-    public int generateItemChapter() {
-        com.levviata.reflibquests.model.BookEditor ed = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random());
-        com.levviata.reflibquests.model.Definitions.Chapter chapter = ed.createChapter("All Items");
-        if (chapter == null) {
-            return 0;
-        }
-        int count = 0;
+    /** Whether the book is being written to disk; edits wait until that is done. */
+    public boolean isSaving() {
+        return exporter != null;
+    }
+
+    /**
+     * Adds a reward table read from an inventory to the book, as one undoable edit. The player must be editing; the edit is refused
+     * otherwise, like any other.
+     *
+     * @return whether the table was added
+     */
+    public boolean importTable(EntityPlayerMP player, String title, com.levviata.reflibquests.model.Definitions.RewardTable table) {
+        int before = book.tables().size();
+        com.levviata.reflib.api.data.DataNode.Compound args = com.levviata.reflib.api.data.DataNode.Compound.empty().with("title", title)
+                .with("table", com.levviata.reflibquests.io.BookCodec.tableData(table)).with("raw", table.raw);
+        handleEdit(player, "import_table", com.levviata.reflib.api.data.Snbt.printCompact(args));
+        return book.tables().size() > before;
+    }
+
+    /** Every item in the game, one stack for each of its creative search variants (a stack of the item itself when it has none). */
+    public java.util.List<net.minecraft.item.ItemStack> creativeListStacks() {
+        java.util.List<net.minecraft.item.ItemStack> all = new java.util.ArrayList<>();
         for (net.minecraft.item.Item item : net.minecraftforge.fml.common.registry.ForgeRegistries.ITEMS) {
             net.minecraft.util.NonNullList<net.minecraft.item.ItemStack> stacks = net.minecraft.util.NonNullList.create();
             try {
                 item.getSubItems(net.minecraft.creativetab.CreativeTabs.SEARCH, stacks);
-            } catch (RuntimeException ex) {
+            } catch (Throwable ex) {
+                // A mod's broken item can throw anything, linkage errors included; it must not take the command down with it.
+                if (ex instanceof VirtualMachineError) {
+                    throw (VirtualMachineError) ex;
+                }
+                ReflibQuestsMod.LOGGER.warn("Failed to get the creative variants of {}: {}", item.getRegistryName(), ex.toString());
                 stacks.clear();
             }
             if (stacks.isEmpty()) {
                 stacks.add(new net.minecraft.item.ItemStack(item));
             }
-            for (net.minecraft.item.ItemStack stack : stacks) {
-                if (stack.isEmpty() || item.getRegistryName() == null) {
-                    continue;
-                }
-                com.levviata.reflibquests.model.Definitions.Quest q = ed.createQuest(chapter.id, (count % 40) * 1.5, (count / 40) * 1.5);
-                if (q == null) {
-                    continue;
-                }
-                q.tasks.clear();
-                com.levviata.reflib.api.data.DataNode.Compound spec = com.levviata.reflib.api.data.DataNode.Compound.empty()
-                        .with("id", item.getRegistryName().toString());
-                if (stack.getHasSubtypes() || stack.getMetadata() != 0) {
-                    spec = spec.with("damage", stack.getMetadata());
-                }
-                String nbtText = "";
-                if (stack.hasTagCompound() && !stack.getTagCompound().isEmpty()) {
-                    nbtText = stack.getTagCompound().toString();
-                    com.levviata.reflib.api.data.DataNode.Compound nbt = com.levviata.reflibquests.model.BookEditor.parseNbt(nbtText);
-                    if (nbt != null && !nbt.entries().isEmpty()) {
-                        spec = spec.with("nbt", nbt);
-                    }
-                }
-                ed.addTask(q.id, "item", com.levviata.reflib.api.data.DataNode.Compound.empty().with("item", spec).with("count", 1));
-                q.subtitle = item.getRegistryName().toString() + (stack.getMetadata() != 0 ? " @" + stack.getMetadata() : "");
-                if (!nbtText.isEmpty() && nbtText.length() < com.levviata.reflibquests.model.BookEditor.MAX_LINE) {
-                    q.description = new java.util.ArrayList<>(java.util.List.of(nbtText));
-                }
-                count++;
+            all.addAll(stacks);
+        }
+        return all;
+    }
+
+    /**
+     * Makes a chapter with one quest, holding one item task, for each stack: sorted by item id, 40 to a row, with two rows left
+     * open when the mod changes, the way FTB Quests lays out its generated chapters. Empty stacks are left out.
+     *
+     * @return the number of quests made; no chapter is made for none
+     */
+    public int generateItemChapter(java.util.List<net.minecraft.item.ItemStack> source) {
+        java.util.List<net.minecraft.item.ItemStack> list = new java.util.ArrayList<>();
+        for (net.minecraft.item.ItemStack stack : source) {
+            if (!stack.isEmpty() && stack.getItem().getRegistryName() != null) {
+                list.add(stack);
             }
+        }
+        if (list.isEmpty()) {
+            return 0;
+        }
+        list.sort(java.util.Comparator.comparing(stack -> stack.getItem().getRegistryName()));
+        com.levviata.reflibquests.model.BookEditor ed = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random());
+        com.levviata.reflibquests.model.Definitions.Chapter chapter = ed.createChapter("Auto-generated chapter [" + list.size() + " items]");
+        if (chapter == null) {
+            return 0;
+        }
+        chapter.icon = com.levviata.reflib.api.data.DataNode.Compound.empty().with("id", "minecraft:compass");
+        chapter.defaultQuestShape = "rsquare";
+        int count = 0;
+        int col = 0;
+        int row = 0;
+        String modid = null;
+        for (net.minecraft.item.ItemStack stack : list) {
+            net.minecraft.item.Item item = stack.getItem();
+            String domain = Objects.requireNonNull(item.getRegistryName()).getNamespace();
+            if (modid == null) {
+                modid = domain;
+            }
+            if (!modid.equals(domain)) {
+                modid = domain;
+                col = 0;
+                row += 2;
+            } else if (col >= 40) {
+                col = 0;
+                row++;
+            }
+            com.levviata.reflibquests.model.Definitions.Quest q = ed.createQuest(chapter.id, col, row);
+            if (q == null) {
+                continue;
+            }
+            // The grid snapping of a placed quest would move these off the layout when the book's grid step is not a whole number.
+            q.x = col;
+            q.y = row;
+            col++;
+            q.tasks.clear();
+            com.levviata.reflib.api.data.DataNode.Compound spec = com.levviata.reflib.api.data.DataNode.Compound.empty()
+                    .with("id", item.getRegistryName().toString());
+            if (stack.getHasSubtypes() || stack.getMetadata() != 0) {
+                spec = spec.with("damage", stack.getMetadata());
+            }
+            String nbtText = "";
+            if (stack.hasTagCompound() && !stack.getTagCompound().isEmpty()) {
+                nbtText = stack.getTagCompound().toString();
+                com.levviata.reflib.api.data.DataNode.Compound nbt = com.levviata.reflibquests.model.BookEditor.parseNbt(nbtText);
+                if (nbt != null && !nbt.entries().isEmpty()) {
+                    spec = spec.with("nbt", nbt);
+                }
+            }
+            ed.addTask(q.id, "item", com.levviata.reflib.api.data.DataNode.Compound.empty().with("item", spec).with("count", 1));
+            q.subtitle = item.getRegistryName().toString() + (stack.getMetadata() != 0 ? " @" + stack.getMetadata() : "");
+            if (!nbtText.isEmpty() && nbtText.length() < com.levviata.reflibquests.model.BookEditor.MAX_LINE) {
+                q.description = new java.util.ArrayList<>(java.util.List.of(nbtText));
+            }
+            count++;
         }
         changed(true);
         return count;
