@@ -186,6 +186,4 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
 </details>
 
 ### disclaimer
-no code, assets, or anything else proprietary and copyrighted by FTB is shipped. You supply their assets under .minecraft/reflib-supplied, and they grabbed by our code. Remove the jar and their assets are not available, simple right.
-
-is meddling with the quest files themselves outside copyright? probably, who knows.
+No code, assets, or anything else proprietary and copyrighted by FTB is shipped. You supply their assets under .minecraft/reflib-supplied and they are used in the code.
