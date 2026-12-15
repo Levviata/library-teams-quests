@@ -33,6 +33,15 @@ public final class QuestBook {
     public String fallbackLocale = "en_us";
     /** Lang keys (see {@link LangKeys}) this copy's language has no translation for; only a player's copy has any. */
     public final Set<String> untranslated = new LinkedHashSet<>();
+    /**
+     * Server only: texts of the book that are still the words of the fallback language it had before the fallback was changed,
+     * because the new fallback language has no entry for them. They are in {@link #untranslated} too, so editors see them
+     * tinted, and they are not saved into the new fallback language until edited.
+     */
+    public final Map<String, Carried> carried = new LinkedHashMap<>();
+
+    /** The words a carried text was flagged with, and the language whose file they are saved in. */
+    public record Carried(String words, String from) {}
 
     private final List<ChapterGroup> groups = new ArrayList<>();
     private final List<Chapter> chapters = new ArrayList<>();

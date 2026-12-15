@@ -513,6 +513,7 @@ public final class QuestServer {
         // The language the client showed when the edit was made: queued edits can arrive after the player changed it.
         String asked = args.getString("locale", "");
         String locale = asked.matches("\\w{1,16}") ? asked : languageOf(player);
+        java.util.Map<String, QuestBook.Carried> flagged = new java.util.LinkedHashMap<>(book.carried);
         LangApply.Edit texts = LangApply.Edit.begin(book, locale);
         String error = null;
         boolean applied = false;
@@ -527,7 +528,10 @@ public final class QuestServer {
             player.sendMessage(new TextComponentString("[Quests] Edit refused: " + error));
             return;
         }
+        // An edit made in the fallback language itself makes the text it is about that language's own.
+        LangApply.settleCarried(book, locale.equals(book.fallbackLocale) ? com.levviata.reflibquests.model.LangKeys.confirmed(op, args) : java.util.List.of());
         if (open != null) {
+            open.carriedChanged(flagged, book.carried);
             open.locale = locale;
             open.texts.putAll(replaced);
             history.commit(book, open);
@@ -559,8 +563,11 @@ public final class QuestServer {
             player.sendMessage(new TextComponentString("[Quests] Edit refused: the text could not be saved, so the language was not changed (" + error + ")."));
             return;
         }
+        java.util.Map<String, String> before = LangApply.snapshot(book);
         book.fallbackLocale = next;
         UpstreamImporter.reloadLanguage(questFolder().toPath(), book);
+        // Text the new fallback language has no entry for still says what the old one did: it is tinted, and not saved until edited.
+        LangApply.carry(book, before, old);
         history.clear();
         ReflibQuestsMod.LOGGER.info("{} changed the quest fallback language: {} -> {}", player.getName(), old, next);
         changed(false);

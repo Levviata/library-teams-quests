@@ -17,6 +17,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 import com.levviata.reflib.api.data.DataNode;
+import com.levviata.reflibquests.io.LangApply;
 import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.ChapterGroup;
 import com.levviata.reflibquests.model.Definitions.Quest;
@@ -40,7 +41,7 @@ final class History {
 
     /** {@code texts} is what the lang table of {@code locale} must hold once this entry is applied (null: no entry for the key). */
     record Entry(String label, long time, List<ChapterSnap> chapters, List<TableSnap> tables, @Nullable Layout layout, String locale,
-            Map<String, DataNode> texts) {}
+            Map<String, DataNode> texts, Map<String, QuestBook.Carried> carried) {}
 
     static final class Open {
         final String op;
@@ -55,9 +56,19 @@ final class History {
         /** The editor's language and what it held for the texts this edit wrote into it. */
         String locale = "";
         final Map<String, DataNode> texts = new LinkedHashMap<>();
+        /** What {@link QuestBook#carried} held for the texts whose flag this edit changed (null: not flagged). */
+        final Map<String, QuestBook.Carried> carried = new LinkedHashMap<>();
 
         Open(String op) {
             this.op = op;
+        }
+
+        void carriedChanged(Map<String, QuestBook.Carried> before, Map<String, QuestBook.Carried> after) {
+            before.forEach((key, was) -> {
+                if (!was.equals(after.get(key))) {
+                    carried.put(key, was);
+                }
+            });
         }
     }
 
@@ -315,7 +326,7 @@ final class History {
         if (o.chapters.isEmpty() && o.tables.isEmpty() && o.layout == null) {
             return;
         }
-        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout, o.locale, o.texts));
+        undo.addLast(new Entry(o.label, System.currentTimeMillis(), o.chapters, o.tables, o.layout, o.locale, o.texts, o.carried));
         while (undo.size() > MAX) {
             undo.removeFirst();
         }
@@ -393,7 +404,10 @@ final class History {
             Map<String, DataNode> table = book.translations().computeIfAbsent(e.locale(), l -> new LinkedHashMap<>());
             e.texts().forEach((key, value) -> nowTexts.put(key, value == null ? table.remove(key) : table.put(key, value)));
         }
-        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout, e.locale(), nowTexts));
+        Map<String, QuestBook.Carried> nowCarried = new LinkedHashMap<>();
+        e.carried().forEach((key, value) -> nowCarried.put(key, value == null ? book.carried.remove(key) : book.carried.put(key, value)));
+        LangApply.settleCarried(book, List.of());
+        to.addLast(new Entry(e.label(), System.currentTimeMillis(), now, nowTables, nowLayout, e.locale(), nowTexts, nowCarried));
         return e.label();
     }
 

@@ -38,6 +38,8 @@ public final class UpstreamExporter {
 
     public static final int FORMAT_VERSION = 13;
     private static final String EXT = ".json5";
+    /** Not under lang/: every file there is read as a language. */
+    static final String CARRIED_FILE = "carried_text.json5";
 
     private UpstreamExporter() {}
 
@@ -50,6 +52,19 @@ public final class UpstreamExporter {
         Set<String> tableFiles = writeTables(book, folder);
         retire(folder.resolve("reward_tables"), tableFiles);
         writeLang(book, folder);
+        writeCarried(book, folder);
+    }
+
+    /** Which texts are carried over from another language, so that they are still flagged after the book is loaded again. */
+    private static void writeCarried(QuestBook book, Path folder) throws IOException {
+        Path file = folder.resolve(CARRIED_FILE);
+        if (book.carried.isEmpty()) {
+            Files.deleteIfExists(file);
+            return;
+        }
+        Map<String, DataNode> texts = new LinkedHashMap<>();
+        book.carried.forEach((key, c) -> texts.put(key, new DataNode.Str(c.from())));
+        DataFiles.writeJson5(file, DataNode.Compound.empty().with("fallback_locale", book.fallbackLocale).with("texts", new DataNode.Compound(texts)));
     }
 
     private static DataNode.Compound ensure(DataNode.Compound c, String key, DataNode value) {
@@ -323,6 +338,10 @@ public final class UpstreamExporter {
         }
         for (RewardTable t : book.tables().values()) {
             text(main, "reward_table." + t.id + ".title", t.title);
+        }
+        // Words of the previous fallback language, carried over when the fallback was changed, are not saved into the new one.
+        for (String key : book.carried.keySet()) {
+            main.remove(key);
         }
         for (var e : tables.entrySet()) {
             Path dir = folder.resolve("lang").resolve(e.getKey());

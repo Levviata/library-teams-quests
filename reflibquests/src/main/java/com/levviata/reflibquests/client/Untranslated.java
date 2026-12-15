@@ -96,7 +96,9 @@ final class Untranslated {
             int[] r = (int[]) w[0];
             if (b != null && mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3]) {
                 lines.add("\u00a77\u00a7oNo translation for " + kind((String) w[1]) + " in current locale '" + TableEdits.language() + "'");
-                lines.add("\u00a77\u00a7oFalling back to '" + b.fallbackLocale + "'");
+                lines.add(TableEdits.language().equals(b.fallbackLocale)
+                        ? "\u00a77\u00a7oShowing the previous fallback language's text; it isn't saved until you edit it"
+                        : "\u00a77\u00a7oFalling back to '" + b.fallbackLocale + "'");
                 break;
             }
         }

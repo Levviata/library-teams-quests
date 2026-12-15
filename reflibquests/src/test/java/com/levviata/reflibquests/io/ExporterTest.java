@@ -10,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -381,5 +383,42 @@ class ExporterTest {
         static DataNode.Compound read(Path p) throws IOException {
             return com.levviata.reflib.api.data.DataFiles.read(p);
         }
+    }
+
+    @Test
+    void carriedTextStaysFlaggedAndOutOfTheFallbackFileAfterLoadingAgain(@TempDir Path root) throws IOException {
+        QuestBook book = new QuestBook();
+        Chapter chapter = new Chapter("c1");
+        chapter.quests.add(new Quest("q1"));
+        book.chapters().add(chapter);
+        book.reindex();
+        // Loading alone would take the text from en_us, not from the language it is carried from.
+        book.fallbackLocale = "fr_fr";
+        book.translations().put("en_us", new LinkedHashMap<>(Map.of("quest.q1.title", new DataNode.Str("Other"))));
+        book.translations().put("fr_fr", new LinkedHashMap<>(Map.of("quest.q1.title", new DataNode.Str("Hello"))));
+        LangApply.load(book);
+        UpstreamExporter.export(book, root);
+
+        // What the server does for a change of the fallback language.
+        Map<String, String> before = LangApply.snapshot(book);
+        book.fallbackLocale = "de_de";
+        UpstreamImporter.reloadLanguage(root, book);
+        LangApply.carry(book, before, "fr_fr");
+
+        for (int restart = 0; restart < 2; restart++) {
+            UpstreamExporter.export(book, root);
+            book = UpstreamImporter.load(root).book();
+            assertEquals("Hello", book.quest("q1").title);
+            assertEquals(List.of("quest.q1.title"), List.copyOf(book.untranslated));
+            assertNull(book.translations().getOrDefault("de_de", Map.of()).get("quest.q1.title"));
+        }
+
+        book.quest("q1").title = "Hallo";
+        LangApply.settleCarried(book, List.of("quest.q1.title"));
+        UpstreamExporter.export(book, root);
+        assertFalse(Files.exists(root.resolve("carried_text.json5")));
+        book = UpstreamImporter.load(root).book();
+        assertEquals("Hallo", book.quest("q1").title);
+        assertTrue(book.untranslated.isEmpty());
     }
 }

@@ -18,6 +18,9 @@ import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import com.levviata.reflibquests.io.LangApply;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.model.BookEditor;
 import com.levviata.reflibquests.model.Definitions.Chapter;
@@ -210,5 +213,64 @@ class HistoryTest {
 
         redo();
         assertEquals(new DataNode.Str("Anfang"), book.translations().get("de_de").get(key));
+    }
+
+    /** A book where {@code a}'s title is carried over from en_us into the fallback language de_de. */
+    private void carryTitle() {
+        a.title = "Hello";
+        book.fallbackLocale = "de_de";
+        book.translations().put("en_us", new LinkedHashMap<>(Map.of("quest." + a.id + ".title", new DataNode.Str("Hello"))));
+        LangApply.restoreCarried(book, Map.of("quest." + a.id + ".title", "en_us"));
+    }
+
+    /** An edit the way the server makes it, in the fallback language. */
+    private void editCarried(String op, DataNode.Compound args, List<String> confirmed, Runnable change) {
+        Map<String, QuestBook.Carried> flagged = new LinkedHashMap<>(book.carried);
+        History.Open open = History.begin(book, op, args);
+        change.run();
+        LangApply.settleCarried(book, confirmed);
+        open.carriedChanged(flagged, book.carried);
+        history.commit(book, open);
+    }
+
+    @Test
+    void undoAndRedoBringTheCarriedFlagBackAndTakeItAway() {
+        carryTitle();
+        String key = "quest." + a.id + ".title";
+        editCarried("set_title", args("id", a.id), List.of(key), () -> book.quest(a.id).title = "Hallo");
+        assertTrue(book.untranslated.isEmpty());
+        undo();
+        assertEquals("Hello", book.quest(a.id).title);
+        assertEquals(List.of(key), List.copyOf(book.untranslated));
+        redo();
+        assertEquals("Hallo", book.quest(a.id).title);
+        assertTrue(book.untranslated.isEmpty());
+        undo();
+        assertEquals(List.of(key), List.copyOf(book.carried.keySet()));
+    }
+
+    @Test
+    void redoingAConfirmationOfTheSameWordsDropsTheFlagAgain() {
+        carryTitle();
+        String key = "quest." + a.id + ".title";
+        editCarried("set_title", args("id", a.id), List.of(key), () -> {});
+        undo();
+        assertEquals(List.of(key), List.copyOf(book.untranslated));
+        redo();
+        assertTrue(book.untranslated.isEmpty());
+        assertTrue(book.carried.isEmpty());
+    }
+
+    @Test
+    void undoingADeletionBringsTheCarriedFlagBack() {
+        carryTitle();
+        String key = "quest." + a.id + ".title";
+        editCarried("delete_quest", args("id", a.id), List.of(), () -> ed.deleteQuest(a.id));
+        assertTrue(book.carried.isEmpty());
+        undo();
+        assertEquals("Hello", book.quest(a.id).title);
+        assertEquals(List.of(key), List.copyOf(book.untranslated));
+        redo();
+        assertTrue(book.untranslated.isEmpty());
     }
 }

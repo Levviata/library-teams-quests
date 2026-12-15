@@ -9,8 +9,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import com.levviata.reflib.api.data.DataFiles;
@@ -61,6 +63,7 @@ public final class UpstreamImporter {
         readTables(folder, book);
         Translations.load(folder.resolve("lang"), ext, book, problems);
         LangApply.load(book);
+        readCarried(folder, book);
         book.reindex();
         return new Result(book, problems, quests, tasks, rewards);
     }
@@ -79,6 +82,25 @@ public final class UpstreamImporter {
         book.translations().clear();
         Translations.load(folder.resolve("lang"), importer.ext, book, importer.problems);
         LangApply.load(book);
+    }
+
+    private void readCarried(Path folder, QuestBook book) {
+        Path file = folder.resolve(UpstreamExporter.CARRIED_FILE);
+        if (!Files.exists(file)) {
+            return;
+        }
+        DataNode.Compound data = readFile(file);
+        // Written for another fallback language (data.json5 was changed by hand since): it says nothing about this one.
+        if (data == null || !data.getString("fallback_locale", "").equals(book.fallbackLocale)) {
+            return;
+        }
+        Map<String, String> saved = new LinkedHashMap<>();
+        data.getCompound("texts").entries().forEach((key, from) -> {
+            if (from instanceof DataNode.Str s) {
+                saved.put(key, s.value());
+            }
+        });
+        LangApply.restoreCarried(book, saved);
     }
 
     private DataNode.Compound readFile(Path file) {
