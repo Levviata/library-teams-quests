@@ -385,7 +385,12 @@ public final class QuestCommand extends CommandBase {
     }
 
     private void claimAll(QuestServer qs, EntityPlayerMP player, ICommandSender sender) {
-        say(sender, qs.claimAll(player) + " reward(s) claimed.");
+        int count = qs.claimAll(player);
+        if (count > 0 && qs.isProgressionPaused(player.getUniqueID())) {
+            done(sender, "Rewards held", count + " reward(s) wait until your progression is unpaused");
+            return;
+        }
+        say(sender, count + " reward(s) claimed.");
     }
 
     private void report(ICommandSender sender, RewardGranter.Result result, Reward reward) {
