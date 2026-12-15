@@ -1,4 +1,11 @@
+
 # Referred Quests
+
+<div align="center">
+  <img src="https://github.com/Levviata/library-teams-quests/blob/432315be8355029b7c6a55a9e552048f24a50813/referquests-icon.png" width="30%">
+</div>
+
+
 A 1.12.2 Cleanroom quest mod that takes features and visuals from FTB Quests 1.12.2 and 26.1.2 with my original LevviataInc features in the mix.
 
 Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) and [Library](https://www.curseforge.com/minecraft/mc-mods/ftb-library-forge/files/all?page=1&pageSize=20&version=26.1.2&gameVersionTypeId=6&showAlphaFiles=hide) for 26.1.2. Put their jar inside .minecraft/reflib-supplied (".minecraft" is usually the folder of the instance if you can't find it), the mod depends on these.
@@ -186,7 +193,13 @@ Assets are supplied by FTB [Quests](https://www.curseforge.com/minecraft/mc-mods
     <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
 </details>
 
+
 # Referred Teams (reflibteams)
+
+<div align="center">
+  <img src="https://github.com/Levviata/library-teams-quests/blob/432315be8355029b7c6a55a9e552048f24a50813/referteams-icon.png" width="27%">
+</div>
+
 
 Party teams that depends on Reference Library. Server side only.
 
@@ -224,6 +237,10 @@ Player names autocomplete on `invite` and `kick`.
 - Config: `maxMembers` (default 8).
 
 # Reference Library (reflib)
+
+<div align="center">
+  <img src="https://github.com/Levviata/library-teams-quests/blob/432315be8355029b7c6a55a9e552048f24a50813/referlib-icon.png" width="30%">
+</div>
 
 Shared infrastructure library for 1.12.2 Cleanroom reimplementations of modern mods (only reference is taken). It is the base that Referred Quests and Referred Teams are built on, and it is the one mod the others have to find first.
 
