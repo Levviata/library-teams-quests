@@ -93,7 +93,11 @@ public final class LootCrateItem extends Item {
         if (!player.capabilities.isCreativeMode) {
             stack.shrink(1);
         }
-        qs.rewards().openCrate((EntityPlayerMP) player, t);
+        com.levviata.reflibquests.game.RewardGranter.Delivery opened = qs.rewards().openCrate((EntityPlayerMP) player, t);
+        if (!opened.failures().isEmpty()) {
+            // The crate is gone, so what it could not give is kept for the player instead of disappearing with it.
+            qs.keepUngiven((EntityPlayerMP) player, qs.teamIdOf(player.getUniqueID()), "crate:" + t.id, opened.failures());
+        }
         return new ActionResult<>(EnumActionResult.SUCCESS, stack);
     }
 }

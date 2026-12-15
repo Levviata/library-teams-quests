@@ -7,6 +7,7 @@ package com.levviata.reflibquests.game;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
@@ -35,8 +36,21 @@ public final class TaskTracker {
     private final List<Entry> entries = new ArrayList<>();
     private final List<Entry> observations = new ArrayList<>();
 
-    /** Observation ticks counted but not yet stored, per player and task, so progress is not synced every tick. */
-    private final java.util.Map<String, Integer> pendingLook = new java.util.HashMap<>();
+    /**
+     * Observation ticks counted but not yet stored, per player and then per task, so progress is not synced every tick.
+     * A player's share is dropped when they leave, so a disconnected session's half-counted look cannot come back.
+     */
+    private final PendingLooks pendingLook = new PendingLooks();
+
+    /** The observation tasks that were open for a player when last worked out, and when. See {@link #openObservations}. */
+    private record OpenSet(int tick, int generation, Entry[] tasks) {}
+
+    private final java.util.Map<UUID, OpenSet> openSets = new java.util.HashMap<>();
+    /** Bumped whenever the task list is rebuilt, so a cached open set from before it is not used. */
+    private int generation;
+    /** Task kinds in the order the {@code entries} list uses them, for the per-tick due check. */
+    private final List<String> kinds = new ArrayList<>();
+    private int[] entryKind = new int[0];
 
     private static final int LOOK_COMMIT_TICKS = 10;
 
@@ -55,6 +69,9 @@ public final class TaskTracker {
         entries.clear();
         observations.clear();
         pendingLook.clear();
+        openSets.clear();
+        kinds.clear();
+        generation++;
         for (Quest q : quests.book().allQuests()) {
             for (Task t : q.tasks) {
                 Entry e = new Entry(q, t);
@@ -64,6 +81,56 @@ public final class TaskTracker {
                 }
             }
         }
+        entryKind = new int[entries.size()];
+        for (int i = 0; i < entryKind.length; i++) {
+            String type = entries.get(i).task().type();
+            int k = kinds.indexOf(type);
+            if (k < 0) {
+                k = kinds.size();
+                kinds.add(type);
+            }
+            entryKind[i] = k;
+        }
+    }
+
+    /** Forgets what is kept only for the length of a session. Progress already stored is not touched. */
+    void forget(UUID player) {
+        pendingLook.forget(player);
+        openSets.remove(player);
+    }
+
+    /** How many players have something half-counted, for diagnostics. */
+    int playersWithPendingLooks() {
+        return pendingLook.players();
+    }
+
+    /**
+     * The observation tasks this player could progress, worked out every few ticks and not on every one: deciding whether
+     * a quest can progress walks its dependencies, which for a large book was done for every observation task of every
+     * player on every tick. A task that was finished or whose quest was completed since is still skipped at once by the
+     * caller; one that has just become available starts counting within the refresh interval.
+     */
+    private Entry[] openObservations(EntityPlayerMP player, TeamProgress team) {
+        UUID id = player.getUniqueID();
+        OpenSet have = openSets.get(id);
+        int refresh = QuestLimits.current().observationRefreshTicks;
+        if (have != null && have.generation() == generation && Math.abs(player.ticksExisted - have.tick()) < refresh) {
+            return have.tasks();
+        }
+        List<Entry> open = new ArrayList<>();
+        for (Entry e : observations) {
+            if (open(team, e) && MatchKind.fromObservation(e.task().params().getString("observation_type", "block")) != null) {
+                open.add(e);
+            }
+        }
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        for (Entry e : open) {
+            keep.add(e.task().id());
+        }
+        pendingLook.retainOnly(id, keep);
+        Entry[] out = open.toArray(new Entry[0]);
+        openSets.put(id, new OpenSet(player.ticksExisted, generation, out));
+        return out;
     }
 
     private int detectionDelay() {
@@ -82,19 +149,23 @@ public final class TaskTracker {
             return;
         }
         TeamProgress team = quests.progressOf(player);
+        UUID id = player.getUniqueID();
+        Entry[] candidates = openObservations(player, team);
+        if (candidates.length == 0) {
+            return;
+        }
         Look seenBlock = null;
         Look seenEntity = null;
         Look seenLiquid = null;
-        for (Entry e : new ArrayList<>(observations)) {
+        for (Entry e : candidates) {
             Task t = e.task();
-            String key = player.getUniqueID() + "/" + t.id();
-            if (!open(team, e)) {
-                pendingLook.remove(key);
+            String key = t.id();
+            if (team.isCompleted(e.quest().id) || QuestRules.taskDone(team, t)) {
+                pendingLook.remove(id, key);
                 continue;
             }
             MatchKind kind = MatchKind.fromObservation(t.params().getString("observation_type", "block"));
             if (kind == null) {
-                pendingLook.remove(key);
                 continue;
             }
             boolean lookEntity = kind.entity();
@@ -122,19 +193,21 @@ public final class TaskTracker {
             };
             // A liquid has no NBT, so Properties left over from another match type are not checked against it.
             looking = looking && (kind == MatchKind.FLUID || propertiesPass(t, seen.data()));
-            int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
+            int pending = pendingLook.get(id, key) + (looking ? 1 : 0);
             long have = team.taskProgress(t.id());
             boolean reached = have + pending >= t.maxProgress();
             if (pending > 0 && (reached || !looking || pending >= LOOK_COMMIT_TICKS)) {
                 quests.setTaskProgress(player, t, have + pending);
                 pending = 0;
             }
-            if (pending > 0) {
-                pendingLook.put(key, pending);
-            } else {
-                pendingLook.remove(key);
-            }
+            pendingLook.put(id, key, pending);
         }
+    }
+
+    /** Whether the engine would take progress on this task: in a sequential quest only the first unfinished one counts. */
+    private boolean inSequence(TeamProgress team, Quest q, Task t) {
+        Task next = QuestRules.requiredNextTask(quests.book(), team, q);
+        return next == null || next.id().equals(t.id());
     }
 
     private static final String PAUSED = "Quest progression is paused.";
@@ -150,14 +223,23 @@ public final class TaskTracker {
         tickObservations(player);
         TeamProgress team = quests.progressOf(player);
         int bookDelay = detectionDelay();
-        // Kinds are polled at different rates, so find what is due this tick before copying anything.
+        // Kinds are polled at different rates; each kind's rate is looked up once per tick, not once per task.
+        boolean[] kindDue = new boolean[kinds.size()];
+        boolean anyDue = false;
+        for (int k = 0; k < kindDue.length; k++) {
+            kindDue[k] = player.ticksExisted % cadence.every(kinds.get(k), bookDelay) == 0;
+            anyDue |= kindDue[k];
+        }
+        if (!anyDue) {
+            return;
+        }
         List<Entry> due = null;
-        for (Entry e : entries) {
-            if (player.ticksExisted % cadence.every(e.task().type(), bookDelay) == 0) {
+        for (int i = 0; i < entryKind.length; i++) {
+            if (kindDue[entryKind[i]]) {
                 if (due == null) {
                     due = new ArrayList<>();
                 }
-                due.add(e);
+                due.add(entries.get(i));
             }
         }
         if (due == null) {
@@ -329,6 +411,9 @@ public final class TaskTracker {
         }
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
+        }
+        if (!inSequence(team, q, t)) {
+            return "Finish the earlier tasks of that quest first.";
         }
         String fluid = fluidNameOf(t.params());
         net.minecraft.nbt.NBTTagCompound wantedNbt = fluidNbt(t.params());
@@ -795,6 +880,9 @@ public final class TaskTracker {
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
         }
+        if (!inSequence(team, q, t)) {
+            return "Finish the earlier tasks of that quest first.";
+        }
         long need = t.maxProgress() - team.taskProgress(t.id());
         java.util.List<Battery> batteries = batteriesByPriority(player);
         if (batteries.isEmpty()) {
@@ -935,6 +1023,9 @@ public final class TaskTracker {
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
         }
+        if (!inSequence(team, q, t)) {
+            return "Finish the earlier tasks of that quest first.";
+        }
         quests.setTaskProgress(player, t, 1);
         return QuestRules.taskDone(quests.progressOf(player), t) ? "Checked." : "You can't do that task yet.";
     }
@@ -947,6 +1038,9 @@ public final class TaskTracker {
         }
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
+        }
+        if (!inSequence(team, q, t)) {
+            return "Finish the earlier tasks of that quest first.";
         }
         boolean points = t.params().getBool("points", false);
         long need = t.maxProgress() - team.taskProgress(t.id());
@@ -1002,6 +1096,9 @@ public final class TaskTracker {
         }
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
+        }
+        if (!inSequence(team, q, t)) {
+            return "Finish the earlier tasks of that quest first.";
         }
         if (multi) {
             return submitEntries(player, t, team, entry);

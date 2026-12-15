@@ -85,7 +85,12 @@ final class TableEdits {
         } else {
             ChangeLog.addFor(op, args);
             flush();
-            QuestNet.edit(op, stamped(args));
+            if (PENDING.isEmpty()) {
+                QuestNet.edit(op, stamped(args));
+            } else {
+                // Earlier edits are still going out; this one keeps its place behind them.
+                enqueue(op, args);
+            }
         }
     }
 
@@ -379,10 +384,18 @@ final class TableEdits {
         if (PENDING.isEmpty() || !ClientQuests.ready() || !ClientQuests.editing()) {
             return;
         }
-        for (Op o : PENDING) {
+        // A few per call: the server accepts requests at a limited rate, and one that it refuses is lost.
+        int sent = Math.min(FLUSH_BATCH, PENDING.size());
+        for (int i = 0; i < sent; i++) {
+            Op o = PENDING.get(i);
             QuestNet.edit(o.op(), o.args());
         }
-        PENDING.clear();
+        PENDING.subList(0, sent).clear();
+        if (!PENDING.isEmpty()) {
+            // The rest goes out on the next ticks, and stays on disk until it has.
+            persist();
+            return;
+        }
         lastFlush = System.currentTimeMillis();
         try {
             Files.deleteIfExists(file());
@@ -390,6 +403,9 @@ final class TableEdits {
             ReflibQuestsMod.LOGGER.warn("Cannot remove the pending quest edits: {}", ex.getMessage());
         }
     }
+
+    /** Edits sent per flush; under the server's burst for them, so a long backlog is not refused. */
+    private static final int FLUSH_BATCH = 10;
 
     static void tick() {
         Minecraft mc = Minecraft.getMinecraft();

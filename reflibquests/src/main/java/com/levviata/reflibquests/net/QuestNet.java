@@ -12,6 +12,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import com.levviata.reflib.api.net.ReflibChannel;
 import com.levviata.reflib.api.net.ReflibMessage;
 import com.levviata.reflibquests.client.ClientQuests;
+import com.levviata.reflibquests.game.QuestLimits;
 import com.levviata.reflibquests.game.QuestServer;
 
 public final class QuestNet {
@@ -24,6 +25,7 @@ public final class QuestNet {
         if (channel != null) {
             return;
         }
+        QuestLimits.use(QuestLimits.load(new java.io.File(net.minecraftforge.fml.common.Loader.instance().getConfigDir(), "reflibquests")));
         channel = ReflibChannel.create("reflibquests", "1")
                 .register(SyncBook.class, Side.CLIENT, (m, c) -> ClientQuests.onBook(m.data))
                 .register(SyncProgress.class, Side.CLIENT, (m, c) -> ClientQuests.onProgress(m.data))
@@ -35,38 +37,38 @@ public final class QuestNet {
                     if (qs != null && c.sender() != null) {
                         qs.handleClaim(c.sender(), m.rewardId, m.choice);
                     }
-                })
+                }, limit("claim_reward"))
                 .register(CheckTask.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleCheck(c.sender(), m.taskId);
                     }
-                })
+                }, limit("check_task"))
                 .register(SubmitTask.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleSubmit(c.sender(), m.taskId, m.entry);
                     }
-                })
+                }, limit("submit_task"))
                 .register(ClaimAll.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleClaimAll(c.sender());
                     }
-                })
+                }, limit("claim_all"))
                 .register(TogglePin.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleTogglePin(c.sender(), m.questId);
                     }
-                })
+                }, limit("toggle_pin"))
                 .register(SyncPins.class, Side.CLIENT, (m, c) -> ClientQuests.onPins(m.ids))
                 .register(ClaimEmergency.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleClaimEmergency(c.sender(), m.indices);
                     }
-                })
+                }, limit("claim_emergency"))
                 .register(SyncEmergency.class, Side.CLIENT, (m, c) -> ClientQuests.onEmergency(m.remaining, m.message))
                 .register(OpenScreenConfig.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.TaskScreenClient.openConfig(m.pos))
                 .register(SaveScreenConfig.class, Side.SERVER, (m, c) -> {
@@ -78,13 +80,13 @@ public final class QuestNet {
                             && c.sender().world.getTileEntity(pos) instanceof com.levviata.reflibquests.screen.TileTaskScreen screen) {
                         screen.configure(c.sender(), m.settings);
                     }
-                })
+                }, limit("save_screen_config"))
                 .register(EditAction.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleEdit(c.sender(), m.op, m.args);
                     }
-                })
+                }, limit("edit"))
                 .register(ShowToast.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.showToast(m.title, m.text))
                 .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit, m.editing, m.refused))
                 .register(SyncHistory.class, Side.CLIENT, (m, c) -> ClientQuests.onHistory(m.undo, m.redo, m.undoLabel, m.redoLabel))
@@ -94,14 +96,22 @@ public final class QuestNet {
                     if (qs != null && c.sender() != null) {
                         qs.handleLanguage(c.sender(), m.locale, m.fallback);
                     }
-                })
+                }, limit("language"))
                 .register(RequestAdvancements.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
                         qs.handleAdvancementRequest(c.sender());
                     }
-                })
+                }, limit("advancements"))
                 .register(SyncAdvancements.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientAdvancements.onList(m.data));
+    }
+
+    /** What a kind of request may cost the server; the values come from limits.properties. */
+    private static com.levviata.reflib.api.net.MessageLimit limit(String kind) {
+        QuestLimits.Rate r = QuestLimits.current().rate(kind);
+        com.levviata.reflib.api.net.MessageLimit l = r.expensive()
+                ? com.levviata.reflib.api.net.MessageLimit.costly() : com.levviata.reflib.api.net.MessageLimit.ordinary();
+        return l.maxBytes(r.maxBytes()).rate(r.burst(), r.perSecond());
     }
 
     public static void openScreenConfig(EntityPlayerMP player, net.minecraft.util.math.BlockPos pos) {

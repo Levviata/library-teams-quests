@@ -46,6 +46,7 @@ import com.levviata.reflibquests.model.PlayerTags;
 import com.levviata.reflibquests.model.ChangeProgress;
 import com.levviata.reflibquests.model.RewardQueue;
 import com.levviata.reflibquests.model.ProgressCodec;
+import com.levviata.reflibquests.model.ProgressFiles;
 import com.levviata.reflibquests.model.ProgressEngine;
 import com.levviata.reflibquests.model.ProgressEvent;
 import com.levviata.reflibquests.model.QuestBook;
@@ -61,7 +62,7 @@ public final class QuestServer {
     private final MinecraftServer server;
     private final File configDir;
     private QuestBook book = new QuestBook();
-    private ProgressEngine engine = new ProgressEngine(book);
+    private ProgressEngine engine = new ProgressEngine(book).withRoster(team -> Teams.get().membersOf(team)).withCarrier(this::carryHeld);
     private IdMap idMap = IdMap.withBuiltin(DataNode.Compound.empty());
     private DataNode.Compound idMapRaw = DataNode.Compound.empty();
     private byte[] bookBytes = new byte[0];
@@ -70,7 +71,7 @@ public final class QuestServer {
     /** The fallback language each player chose; players who did not are not in it and get the book's. */
     private final java.util.Map<UUID, String> fallbacks = new java.util.HashMap<>();
     /** The packed book per language other than the fallback one, built when a player of that language needs it. */
-    private final java.util.Map<String, byte[]> localizedBytes = new java.util.HashMap<>();
+    private LocaleBooks localizedBooks = new LocaleBooks(QuestLimits.current().localeCacheSize);
     private PinStore pins = new PinStore();
     private EmergencyStore emergency = new EmergencyStore();
     private boolean emergencySeen;
@@ -91,6 +92,7 @@ public final class QuestServer {
     private final Teams.ChangeListener teamListener;
     /** Everything about a player that has to last; see {@link PlayerTags}. */
     private final PlayerTags tags;
+    private final com.levviata.reflibquests.model.KeptItems keptBooks;
     private final RewardQueue held;
 
     private QuestServer(MinecraftServer server) {
@@ -104,7 +106,8 @@ public final class QuestServer {
         });
         this.configDir = new File(server.getDataDirectory(), "config/reflibquests");
         this.tags = new PlayerTags(dataDir().toPath().resolve("players"), ReflibQuestsMod.LOGGER::error);
-        this.held = new RewardQueue(tags);
+        this.keptBooks = new com.levviata.reflibquests.model.KeptItems(tags);
+        this.held = new RewardQueue(tags, QuestLimits.current().maxHeldPerPlayer, ReflibQuestsMod.LOGGER::error);
     }
 
     @Nullable
@@ -118,6 +121,7 @@ public final class QuestServer {
         instance.loadPins();
         instance.loadEmergency();
         instance.reload();
+        instance.recoverHeldRewards();
     }
 
     public static void stop() {
@@ -207,7 +211,7 @@ public final class QuestServer {
         UpstreamImporter.Result r = UpstreamImporter.load(questFolder().toPath());
         book = r.book();
         book.themeFiles = com.levviata.reflibquests.theme.ThemeStore.readAll(themeFolder(), com.levviata.reflibquests.theme.ThemeFile.Scope.QUEST_BOOK);
-        engine = new ProgressEngine(book);
+        engine = new ProgressEngine(book).withRoster(team -> Teams.get().membersOf(team)).withCarrier(this::carryHeld);
         ReflibQuestsMod.LOGGER.info("Loaded {} chapters, {} quests, {} tasks, {} rewards, {} reward tables from {}",
                 book.chapters().size(), r.quests(), r.tasks(), r.rewards(), book.tables().size(), questFolder());
         int shown = 0;
@@ -233,6 +237,35 @@ public final class QuestServer {
         }
     }
 
+    /** Writes down the Quest Books a dying player keeps; false when they could not be written and must drop instead. */
+    public boolean keepBooks(UUID player, List<String> stacks) {
+        return keptBooks.add(player, stacks);
+    }
+
+    public boolean hasKeptBooks(UUID player) {
+        return keptBooks.has(player);
+    }
+
+    public List<String> keptBooks(UUID player) {
+        return keptBooks.of(player);
+    }
+
+    public void clearKeptBooks(UUID player) {
+        keptBooks.clear(player);
+    }
+
+    /**
+     * Forgets what is kept about a player only while they are online: their language, the permission their client was
+     * told, half-counted observations. Nothing persistent is touched: progress, held rewards, edit mode and teams stay.
+     */
+    public void onPlayerLogout(UUID id) {
+        languages.remove(id);
+        fallbacks.remove(id);
+        sentPermission.remove(id);
+        tracker.forget(id);
+        tags.unload(id);
+    }
+
     public void syncPlayer(EntityPlayerMP player) {
         if (bookBytesStale) {
             packBook();
@@ -251,24 +284,32 @@ public final class QuestServer {
 
     private void packBook() {
         bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
-        localizedBytes.clear();
+        localizedBooks = new LocaleBooks(QuestLimits.current().localeCacheSize);
     }
 
+    /** The language the player gets the book in: what their client asked for, if the book has it, else the fallback. */
     private String languageOf(EntityPlayerMP player) {
-        return languages.getOrDefault(player.getUniqueID(), book.fallbackLocale);
+        String asked = languages.get(player.getUniqueID());
+        return asked == null ? book.fallbackLocale : LocaleBooks.resolve(asked, book.translations().keySet(), book.fallbackLocale);
     }
 
+    /** The fallback language the player chose, if the book has it, else the book's. */
     private String fallbackOf(EntityPlayerMP player) {
-        return fallbacks.getOrDefault(player.getUniqueID(), book.fallbackLocale);
+        String asked = fallbacks.get(player.getUniqueID());
+        return asked == null ? book.fallbackLocale : LocaleBooks.resolve(asked, book.translations().keySet(), book.fallbackLocale);
     }
 
     private byte[] bookFor(EntityPlayerMP player) {
+        if (bookBytesStale) {
+            packBook();
+            bookBytesStale = false;
+        }
         String locale = languageOf(player);
         String fallback = fallbackOf(player);
         if (locale.equals(book.fallbackLocale)) {
             return bookBytes;
         }
-        return localizedBytes.computeIfAbsent(locale + "|" + fallback, k -> {
+        return localizedBooks.get(locale + "|" + fallback, () -> {
             QuestBook copy = BookCodec.read(BookCodec.write(book, idMapRaw)).book();
             LangApply.view(copy, book.translations().getOrDefault(locale, java.util.Map.of()), locale,
                     book.translations().getOrDefault(fallback, java.util.Map.of()), fallback);
@@ -276,9 +317,14 @@ public final class QuestServer {
         });
     }
 
-    /** The client's Minecraft language changed (or was just learned): send that player the book in it. */
+    /**
+     * The client's Minecraft language (and the fallback it chose) changed or was just learned: send that player the book
+     * in it. What a client names is only a request, kept for that player alone. The book they get is in languages the
+     * book has, or the fallback, so nothing a client sends can make the server keep more than the few packed books the
+     * cache allows.
+     */
     public void handleLanguage(EntityPlayerMP player, String locale, String fallback) {
-        if (!locale.matches("\\w{1,16}") || !(fallback.isEmpty() || fallback.matches("\\w{1,16}"))) {
+        if (!LocaleBooks.validShape(locale) || !(fallback.isEmpty() || LocaleBooks.validShape(fallback))) {
             return;
         }
         String chosen = fallback.isEmpty() ? book.fallbackLocale : fallback;
@@ -286,10 +332,6 @@ public final class QuestServer {
         boolean sameFallback = chosen.equals(fallbacks.put(player.getUniqueID(), chosen));
         if (sameLanguage && sameFallback) {
             return;
-        }
-        if (bookBytesStale) {
-            packBook();
-            bookBytesStale = false;
         }
         QuestNet.sendBook(player, bookFor(player));
     }
@@ -394,7 +436,9 @@ public final class QuestServer {
             return;
         }
         if (exporter != null) {
-            deferredEdits.add(() -> handleEdit(player, op, argsText));
+            if (!defer(player.getUniqueID(), () -> handleEdit(player, op, argsText))) {
+                QuestNet.sendToast(player, "Server busy", "The quests are being saved; try that edit again in a moment");
+            }
             return;
         }
         com.levviata.reflib.api.data.DataNode.Compound args;
@@ -780,7 +824,38 @@ public final class QuestServer {
     }
 
     private volatile Thread exporter;
-    private final java.util.ArrayDeque<Runnable> deferredEdits = new java.util.ArrayDeque<>();
+    private record Deferred(UUID player, Runnable run) {}
+
+    /** What waits for a running book save, oldest first. Bounded: see {@link #defer}. */
+    private final java.util.ArrayDeque<Deferred> deferredEdits = new java.util.ArrayDeque<>();
+
+    /**
+     * Holds something back until the running save ends. Both the whole queue and one player's share of it are bounded,
+     * because any player can cause a claim to wait here.
+     *
+     * @return false when there is no room, in which case nothing was kept
+     */
+    private boolean defer(@Nullable UUID player, Runnable task) {
+        QuestLimits limits = QuestLimits.current();
+        if (deferredEdits.size() >= limits.maxDeferred) {
+            return false;
+        }
+        int mine = 0;
+        for (Deferred d : deferredEdits) {
+            if (java.util.Objects.equals(d.player(), player)) {
+                mine++;
+            }
+        }
+        if (player != null && mine >= limits.maxDeferredPerPlayer) {
+            return false;
+        }
+        deferredEdits.add(new Deferred(player, task));
+        return true;
+    }
+
+    int deferredCount() {
+        return deferredEdits.size();
+    }
 
     private void exportBookInBackground() {
         if (exporter != null || !bookDirty) {
@@ -820,7 +895,8 @@ public final class QuestServer {
     public void saveNow(ICommandSender sender) {
         if (exporter != null) {
             // Edits may be waiting for the running save to end; this save waits behind them.
-            deferredEdits.add(() -> saveNow(sender));
+            // A save asked for while one runs waits behind the edits; if the queue is full the one running will do.
+            defer(sender instanceof EntityPlayerMP p ? p.getUniqueID() : null, () -> saveNow(sender));
             return;
         }
         String error = exportBook();
@@ -944,7 +1020,9 @@ public final class QuestServer {
     public void handleClaimEmergency(EntityPlayerMP player, int[] indices) {
         if (exporter != null) {
             // Edits sent before this claim are waiting for the save to end; the claim waits behind them.
-            deferredEdits.add(() -> handleClaimEmergency(player, indices));
+            if (!defer(player.getUniqueID(), () -> handleClaimEmergency(player, indices))) {
+                QuestNet.sendToast(player, "Server busy", "Try claiming again in a moment");
+            }
             return;
         }
         DataNode.Compound settings = book.settings;
@@ -1096,8 +1174,25 @@ public final class QuestServer {
         }
     }
 
+    /** While above zero, claims are marked dirty and not written one by one; the batch writes once at its end. */
+    private int claimBatch;
+
     public int claimAll(EntityPlayerMP player) {
         TeamProgress team = progressOf(player);
+        int claimed = 0;
+        claimBatch++;
+        try {
+            claimed = claimEverything(player, team);
+        } finally {
+            claimBatch--;
+        }
+        if (claimed > 0) {
+            save(team.teamId());
+        }
+        return claimed;
+    }
+
+    private int claimEverything(EntityPlayerMP player, TeamProgress team) {
         int claimed = 0;
         for (Quest q : book.allQuests()) {
             if (!team.isCompleted(q.id)) {
@@ -1115,7 +1210,8 @@ public final class QuestServer {
     }
 
     private static boolean claimed(RewardGranter.Result result) {
-        return result == RewardGranter.Result.GRANTED || result == RewardGranter.Result.QUEUED;
+        return result == RewardGranter.Result.GRANTED || result == RewardGranter.Result.QUEUED
+                || result == RewardGranter.Result.PARTIAL;
     }
 
     public void handleClaimAll(EntityPlayerMP player) {
@@ -1365,16 +1461,13 @@ public final class QuestServer {
         return new File(root == null ? new File(".") : root, "data/reflibquests");
     }
 
+    /** Reads a team's progress; see {@link ProgressFiles} for what a damaged file costs and what is kept. */
     private TeamProgress loadTeam(UUID id) {
-        Path file = dataDir().toPath().resolve("team-" + id + ".snbt");
-        if (Files.exists(file)) {
-            try {
-                return ProgressCodec.read(id, DataFiles.read(file));
-            } catch (IOException | IllegalArgumentException ex) {
-                ReflibQuestsMod.LOGGER.error("Cannot read progress {}; starting empty (the file is left untouched): {}", file, ex.getMessage());
-            }
+        ProgressFiles.Loaded loaded = ProgressFiles.load(dataDir().toPath(), id, ReflibQuestsMod.LOGGER::error);
+        if (loaded.fromBackup()) {
+            markDirty(id);
         }
-        return new TeamProgress(id);
+        return loaded.progress();
     }
 
     public void markDirty(UUID teamId) {
@@ -1516,26 +1609,78 @@ public final class QuestServer {
         if (MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(team.teamId(), player, reward))) {
             return RewardGranter.Result.FAILED;
         }
-        RewardGranter.Result result = rewards.grant(player, reward, choice);
-        if (result == RewardGranter.Result.GRANTED) {
+        RewardGranter.Delivery delivery = rewards.deliver(player, reward, choice);
+        if (delivery.claimed()) {
+            // Whatever of a table was not given is kept first, so that the claim never stands without it.
+            if (delivery.result() == RewardGranter.Result.PARTIAL) {
+                keepUngiven(player, team.teamId(), reward.id(), delivery.failures());
+            }
             engine.claim(team, player.getUniqueID(), reward, System.currentTimeMillis());
             markDirty(team.teamId());
+            if (claimBatch == 0) {
+                // The items are in the inventory now; the claim must not be lost to a crash and offered again.
+                save(team.teamId());
+            }
         }
-        return result;
+        return delivery.result();
+    }
+
+    /**
+     * Keeps the parts of a reward that were not given, so that none of them disappears: the ones that may work later go in
+     * the player's queue as they were rolled and are tried again with the rest; the ones that never can are reported. Parts
+     * that were given are not in {@code failures} and never come back.
+     */
+    public void keepUngiven(EntityPlayerMP player, UUID teamId, String parentReward, List<RewardTables.Failure> failures) {
+        int kept = 0;
+        for (RewardTables.Failure f : failures) {
+            if (f.retryable() && held.add(player.getUniqueID(), RewardQueue.Held.leaf(teamId, parentReward, RewardTables.freeze(f.leaf())))) {
+                kept++;
+                continue;
+            }
+            ReflibQuestsMod.LOGGER.error("A reward could not be given to {} and is not kept ({}): {} {} {}", player.getName(),
+                    f.retryable() ? "their queue is full" : f.why(), f.leaf().id(), f.leaf().type(), f.leaf().params());
+            QuestNet.sendToast(player, "Reward not given", "A reward of that table could not be given; the server log says which");
+        }
+        if (kept > 0) {
+            QuestNet.sendToast(player, "Rewards held", kept + " reward(s) could not be given now and will be given later");
+        }
+    }
+
+    /** Teams that had a reward carried to a member by a repeat; their held rewards are given at the end of the tick. */
+    private final Set<UUID> carriedTeams = new HashSet<>();
+
+    /**
+     * A repeat found a teammate with a reward of the finished run unclaimed. It goes in that player's held rewards, which
+     * are on disk before this returns, so the repeat can go ahead without taking it from them.
+     */
+    private boolean carryHeld(UUID teamId, UUID member, Reward reward) {
+        if (!held.add(member, new RewardQueue.Held(teamId, reward.id(), -1))) {
+            ReflibQuestsMod.LOGGER.warn("Player {} has too many held rewards; the repeat of a quest waits ({})", member, reward.id());
+            return false;
+        }
+        carriedTeams.add(teamId);
+        return true;
     }
 
     /** Marks the reward claimed and queues it for this player, so it can't be claimed twice while it waits. */
-    private void hold(TeamProgress team, UUID player, Reward reward, int choice) {
+    private boolean hold(TeamProgress team, UUID player, Reward reward, int choice) {
+        // Queued first: a reward that could not be queued is not marked claimed, so it stays claimable and nothing is lost.
+        if (!held.add(player, new RewardQueue.Held(team.teamId(), reward.id(), choice))) {
+            ReflibQuestsMod.LOGGER.warn("Player {} has too many held rewards; {} stays unclaimed", player, reward.id());
+            return false;
+        }
         engine.claim(team, player, reward, System.currentTimeMillis());
-        held.add(player, new RewardQueue.Held(team.teamId(), reward.id(), choice));
         markDirty(team.teamId());
         // The queue is already on disk, so the claim has to be too.
         save(team.teamId());
+        return true;
     }
 
     /**
      * Gives a player what was held for them in the team they are in now. Rewards earned in another team stay queued.
-     * One that cannot be given stays queued and is tried again the next time.
+     * Each entry is written to disk as being delivered before it is given and taken out after, so a crash in between is
+     * found on the next start (see {@link RewardQueue}). One that cannot be given stays queued and is tried again later; of
+     * a table of which only some parts were given, only the parts that were not stay.
      */
     public void deliverHeld(EntityPlayerMP player) {
         UUID id = player.getUniqueID();
@@ -1544,36 +1689,99 @@ public final class QuestServer {
         }
         UUID teamId = teamIdOf(id);
         int given = 0;
-        for (RewardQueue.Held entry : held.of(id, teamId)) {
+        for (RewardQueue.Held entry : held.queued(id, teamId)) {
             // A command reward may have paused the player again.
             if (isProgressionPaused(id)) {
                 break;
             }
-            Reward reward = findReward(entry.reward());
+            Reward parent = findReward(entry.reward());
+            Reward reward = entry.leaf() != null ? RewardTables.thaw(entry.leaf()) : parent;
             if (reward == null) {
+                // The quest or its reward was removed, or the kept part cannot be read; there is nothing to give.
+                ReflibQuestsMod.LOGGER.warn("Dropping a held reward of {} for player {}: its definition is gone ({})", entry.reward(), id,
+                        entry.leaf() != null ? entry.leaf() : "reward not in the book");
                 held.remove(id, entry);
                 continue;
             }
             TeamProgress team = progressOf(teamId);
-            // Taken out before it is given, so that it can never be given twice.
-            if (engine.isBlocked(team, reward) || !held.remove(id, entry)) {
+            if (parent != null && engine.isBlocked(team, parent)) {
                 continue;
             }
-            RewardGranter.Result result = MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(teamId, player, reward))
-                    ? RewardGranter.Result.FAILED : rewards.grant(player, reward, entry.choice());
-            if (result == RewardGranter.Result.GRANTED) {
-                given++;
-            } else if (result == RewardGranter.Result.NEEDS_CHOICE) {
-                // The reward table changed while this waited; the player picks again.
-                engine.unclaim(team, id, reward);
-                markDirty(teamId);
-            } else {
-                held.add(id, entry);
+            // Written down as being delivered; if that cannot be written, nothing is given.
+            RewardQueue.Held doing = held.begin(id, entry);
+            if (doing == null) {
+                continue;
+            }
+            RewardGranter.Delivery delivery;
+            try {
+                delivery = MinecraftForge.EVENT_BUS.post(new QuestEvents.RewardClaimPre(teamId, player, reward))
+                        ? RewardGranter.Delivery.of(RewardGranter.Result.FAILED) : rewards.deliver(player, reward, entry.choice());
+            } catch (RuntimeException ex) {
+                ReflibQuestsMod.LOGGER.error("Giving a held reward {} to {} failed: {}", entry.reward(), id, ex.toString());
+                delivery = RewardGranter.Delivery.of(RewardGranter.Result.FAILED);
+            }
+            switch (delivery.result()) {
+                case GRANTED -> {
+                    held.finish(id, doing);
+                    given++;
+                }
+                case PARTIAL -> {
+                    List<RewardQueue.Held> left = new java.util.ArrayList<>();
+                    for (RewardTables.Failure f : delivery.failures()) {
+                        if (f.retryable()) {
+                            left.add(RewardQueue.Held.leaf(teamId, entry.reward(), RewardTables.freeze(f.leaf())));
+                        } else {
+                            ReflibQuestsMod.LOGGER.error("A held reward of {} for {} cannot be given ({}): {} {}", entry.reward(), id,
+                                    f.why(), f.leaf().id(), f.leaf().type());
+                        }
+                    }
+                    // One write: the entry out, what is left of it in.
+                    held.replace(id, doing, left);
+                    given++;
+                }
+                case NEEDS_CHOICE -> {
+                    held.finish(id, doing);
+                    if (entry.leaf() == null && parent != null) {
+                        // The reward table changed while this waited; the player picks again.
+                        engine.unclaim(team, id, parent);
+                        markDirty(teamId);
+                    }
+                }
+                default -> held.release(id, doing);
             }
         }
         if (given > 0) {
             QuestNet.sendToast(player, "Held rewards", given + " reward(s) delivered");
         }
+    }
+
+    /**
+     * Run once when the server starts: held rewards found mid-delivery were interrupted by a crash or a kill. One that is
+     * safe to give again goes back in the queue; one with effects beyond the player's inventory (a command, a custom
+     * reward) is kept as in doubt and is neither run again nor dropped, unless {@code in_doubt_command_rewards} says to.
+     */
+    void recoverHeldRewards() {
+        for (UUID player : held.playersWithEntries()) {
+            for (RewardQueue.Held h : held.recover(player, this::safeToGiveAgain)) {
+                ReflibQuestsMod.LOGGER.warn("Held reward {} of player {} was being delivered when the server stopped; it is {}",
+                        h.reward(), player, safeToGiveAgain(h) ? "queued again" : "kept in doubt, not given again");
+            }
+            tags.unload(player);
+        }
+    }
+
+    private boolean safeToGiveAgain(RewardQueue.Held h) {
+        Reward r = h.leaf() != null ? RewardTables.thaw(h.leaf()) : findReward(h.reward());
+        return r == null || QuestLimits.current().redeliverInDoubtNonIdempotent || !RewardTables.hasSideEffects(r, rewards::tableOf);
+    }
+
+    /** What an operator decides about a player's rewards left in doubt: give them again or let them go. */
+    public int resolveInDoubt(UUID player, boolean giveAgain) {
+        return held.resolveInDoubt(player, giveAgain);
+    }
+
+    public List<RewardQueue.Held> heldFor(UUID player) {
+        return held.of(player);
     }
 
     public void deliverHeld(UUID teamId) {
@@ -1637,7 +1845,7 @@ public final class QuestServer {
     public void tick(int serverTick) {
         flushSync();
         while (exporter == null && !deferredEdits.isEmpty()) {
-            deferredEdits.poll().run();
+            deferredEdits.poll().run().run();
         }
         flushTableSync();
         if (serverTick % 10 == 0) {
@@ -1653,6 +1861,12 @@ public final class QuestServer {
                 apply(team, engine.tickRepeats(team, now));
                 apply(team, engine.settleAll(team, now));
             }
+            for (UUID carried : new ArrayList<>(carriedTeams)) {
+                // The repeat and the held rewards must reach the disk together, or a crash would carry them twice.
+                save(carried);
+                deliverHeld(carried);
+            }
+            carriedTeams.clear();
         }
     }
 }

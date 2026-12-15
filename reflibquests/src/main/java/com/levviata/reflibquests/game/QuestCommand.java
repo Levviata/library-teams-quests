@@ -40,7 +40,7 @@ public final class QuestCommand extends CommandBase {
     private static final List<String> PLAYER = List.of("list", "info", "check", "submit", "claim", "claimall", "open_book");
     private static final List<String> ADMIN = List.of("complete", "reset", "reload", "lock", "blockrewards", "problems", "export", "delete_empty_reward_tables", "generate_chapter",
             "export_reward_table_to_chest", "import_reward_table_from_chest",
-            "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache");
+            "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache", "held_rewards");
     /** The name {@code generate_chapter from_entire_creative_list} had before it had a form for each source; it still works, and is not listed. */
     private static final String OLD_GENERATE = "generate_chapter_with_all_items_in_game";
     private static final List<String> GENERATE_SOURCES = List.of("from_entire_creative_list", "from_player_inventory", "from_inventory");
@@ -62,7 +62,7 @@ public final class QuestCommand extends CommandBase {
                 + " generate_chapter <from_entire_creative_list|from_player_inventory|from_inventory [x y z]>,"
                 + " export_reward_table_to_chest <table> [x y z], import_reward_table_from_chest <name> [x y z],"
                 + " editing_mode|pause_progression [true|false] [player], change_progress <reset|reset_deps|complete|complete_deps> [player|*] [id],"
-                + " clear_item_display_cache)";
+                + " clear_item_display_cache, held_rewards <list|give|discard> [player])";
     }
 
     @Override
@@ -161,7 +161,7 @@ public final class QuestCommand extends CommandBase {
             return false;
         }
         return switch (args[0].toLowerCase()) {
-            case "editing_mode", "pause_progression", "change_progress" -> index == 2;
+            case "editing_mode", "pause_progression", "change_progress", "held_rewards" -> index == 2;
             case "open_book" -> index == 1;
             default -> false;
         };
@@ -221,6 +221,37 @@ public final class QuestCommand extends CommandBase {
             }
         }
         QuestNet.openBook(target, focus);
+    }
+
+    /**
+     * Held rewards a crash interrupted, whose giving again could repeat a command, are left for an operator: {@code give}
+     * lets the player have them, {@code discard} lets them go, {@code list} says how many there are.
+     */
+    private void heldRewards(MinecraftServer server, QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
+        String action = args.length > 1 ? args[1].toLowerCase() : "list";
+        EntityPlayerMP target = args.length > 2 ? getPlayer(server, sender, args[2]) : getCommandSenderAsPlayer(sender);
+        java.util.UUID id = target.getUniqueID();
+        switch (action) {
+            case "list": {
+                java.util.List<com.levviata.reflibquests.model.RewardQueue.Held> all = qs.heldFor(id);
+                long doubt = all.stream().filter(h -> h.state() == com.levviata.reflibquests.model.RewardQueue.State.IN_DOUBT).count();
+                say(sender, target.getName() + " has " + all.size() + " held reward(s), " + doubt + " of them in doubt after an interrupted delivery.");
+                return;
+            }
+            case "give":
+            case "discard": {
+                boolean give = action.equals("give");
+                int n = qs.resolveInDoubt(id, give);
+                if (give) {
+                    qs.deliverHeld(target);
+                }
+                done(sender, give ? "Held rewards given" : "Held rewards discarded", n + " in doubt for " + target.getName());
+                ReflibQuestsMod.LOGGER.info("{} {} {} held reward(s) in doubt for {}", sender.getName(), give ? "gave" : "discarded", n, target.getName());
+                return;
+            }
+            default:
+                throw new WrongUsageException(getUsage(sender));
+        }
     }
 
     private void changeProgress(MinecraftServer server, QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
@@ -403,6 +434,9 @@ public final class QuestCommand extends CommandBase {
                 return;
             case "change_progress":
                 changeProgress(server, qs, sender, args);
+                return;
+            case "held_rewards":
+                heldRewards(server, qs, sender, args);
                 return;
             case "clear_item_display_cache":
                 for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {

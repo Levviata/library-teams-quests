@@ -17,10 +17,83 @@ import com.levviata.reflibquests.model.Definitions.Task;
 
 public final class ProgressEngine {
 
+    /** Who is in a team right now, offline members included. */
+    @FunctionalInterface
+    public interface Roster {
+        java.util.Collection<UUID> membersOf(UUID teamId);
+    }
+
     private final QuestBook book;
+    private Roster roster = team -> List.of();
 
     public ProgressEngine(QuestBook book) {
         this.book = book;
+    }
+
+    /**
+     * Keeps a reward that a repeat would otherwise destroy. Used when a quest repeats while a teammate still has a reward of
+     * the finished run to claim: the reward goes to somewhere that survives the repeat (the member's held rewards).
+     */
+    public interface Carrier {
+        /** @return whether the reward is now kept for {@code member}; false leaves everything as it was */
+        boolean carry(UUID teamId, UUID member, Reward reward);
+    }
+
+    private Carrier carrier = (team, member, reward) -> false;
+
+    /**
+     * Tells the engine who is in a team. A repeatable quest's tasks belong to the whole team, but a repeat is per player:
+     * each member's cooldown starts when that member has what they are owed, and runs on their own. When one runs out the
+     * quest repeats, and what a teammate had not claimed by then is carried over to them (see {@link #withCarrier}) instead
+     * of being lost or of holding the repeat back. Without a roster only the player who claims is known.
+     */
+    public ProgressEngine withRoster(Roster roster) {
+        this.roster = roster == null ? team -> List.of() : roster;
+        return this;
+    }
+
+    /** Sets where a reward goes when a repeat has to keep it for a teammate. Without one, such a repeat waits. */
+    public ProgressEngine withCarrier(Carrier carrier) {
+        this.carrier = carrier == null ? (team, member, reward) -> false : carrier;
+        return this;
+    }
+
+    private java.util.Set<UUID> eligible(TeamProgress p, UUID alsoThis) {
+        java.util.Set<UUID> out = new java.util.LinkedHashSet<>(roster.membersOf(p.teamId()));
+        if (alsoThis != null) {
+            out.add(alsoThis);
+        }
+        return out;
+    }
+
+    /** Whether this member has claimed every reward of the quest (a team reward claimed by anyone counts). */
+    private static boolean claimedAll(TeamProgress p, Quest q, UUID member) {
+        for (Reward r : q.rewards) {
+            if (!p.isClaimed(r.id(), member)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The key of one player's cooldown for a repeatable quest in {@code repeatReadyAt}. A key without a player is the team's. */
+    static String repeatKey(String questId, UUID player) {
+        return questId + "@" + player;
+    }
+
+    private static String questOfRepeatKey(String key) {
+        int at = key.indexOf('@');
+        return at < 0 ? key : key.substring(0, at);
+    }
+
+    /** Forgets every cooldown of the quest: the team's and each player's. */
+    private void clearRepeat(TeamProgress p, String questId) {
+        p.repeatReadyAt.keySet().removeIf(k -> questOfRepeatKey(k).equals(questId));
+    }
+
+    /** A choice reward needs its owner to pick, so it cannot wait in a queue for them. */
+    private static boolean needsChoice(Reward r) {
+        return r.type().equals("choice");
     }
 
     /** Lowers a task's progress when a Task Screen hands something back. */
@@ -106,7 +179,7 @@ public final class ProgressEngine {
         Chapter c = book.chapterOf(q.id);
         boolean chapterWasDone = c != null && QuestRules.chapterCompleted(p, c);
         p.completed.put(q.id, now);
-        p.completionCount.merge(q.id, 1, Integer::sum);
+        p.completionCount.merge(q.id, 1, (a, b) -> a == Integer.MAX_VALUE ? a : a + b);
         if (QuestRules.repeatable(book, q) && q.rewards.isEmpty()) {
             p.repeatReadyAt.put(q.id, now + q.repeatCooldown * 1000L);
         }
@@ -183,7 +256,7 @@ public final class ProgressEngine {
             events.add(new ProgressEvent.TaskProgressed(taskId, old, 0));
         }
         if (p.completed.remove(q.id) != null) {
-            p.repeatReadyAt.remove(q.id);
+            clearRepeat(p, q.id);
             events.add(new ProgressEvent.QuestReset(q.id));
         }
         return events;
@@ -208,7 +281,7 @@ public final class ProgressEngine {
             return events;
         }
         boolean had = p.started.remove(questId) != null | p.completed.remove(questId) != null;
-        p.repeatReadyAt.remove(questId);
+        clearRepeat(p, questId);
         for (Task t : q.tasks) {
             had |= p.taskProgress.remove(t.id()) != null;
             p.clearEntries(t.id());
@@ -222,21 +295,93 @@ public final class ProgressEngine {
         return events;
     }
 
-    public List<ProgressEvent> tickRepeats(TeamProgress p, long now) {
-        List<ProgressEvent> events = new ArrayList<>();
-        for (String id : new ArrayList<>(p.repeatReadyAt.keySet())) {
-            if (p.repeatReadyAt.get(id) <= now && p.isCompleted(id)) {
-                Quest q = book.quest(id);
-                if (q == null) {
-                    p.repeatReadyAt.remove(id);
-                    continue;
+    /**
+     * Starts the cooldown of every member who has what the finished run owes them and has none running. A claim starts the
+     * claimer's own; this covers a team reward that a teammate claimed, which completes the others' sets without a claim of
+     * theirs.
+     */
+    private void startCooldowns(TeamProgress p, long now) {
+        for (String id : new ArrayList<>(p.completed.keySet())) {
+            Quest q = book.quest(id);
+            if (q == null || q.rewards.isEmpty() || !QuestRules.repeatable(book, q)) {
+                continue;
+            }
+            for (UUID member : eligible(p, null)) {
+                String key = repeatKey(id, member);
+                if (!p.repeatReadyAt.containsKey(key) && claimedAll(p, q, member)) {
+                    p.repeatReadyAt.put(key, now + q.repeatCooldown * 1000L);
                 }
-                int count = p.completionCount(id);
-                events.addAll(resetQuest(p, id));
-                p.completionCount.put(id, count);
             }
         }
+    }
+
+    /**
+     * Repeats the quests whose cooldown (the team's, or any one member's) has run out. A repeat is per player: it does not
+     * wait for a teammate, and it does not destroy what a teammate has not claimed. That is carried over to them first (see
+     * {@link Carrier}); only a reward that cannot be carried (one the player has to choose) or a carrier that refuses makes
+     * the repeat wait, and what was carried before that stays carried, claimed once.
+     */
+    public List<ProgressEvent> tickRepeats(TeamProgress p, long now) {
+        List<ProgressEvent> events = new ArrayList<>();
+        startCooldowns(p, now);
+        for (String key : new ArrayList<>(p.repeatReadyAt.keySet())) {
+            Long due = p.repeatReadyAt.get(key);
+            String id = questOfRepeatKey(key);
+            if (due == null || due > now || !p.isCompleted(id)) {
+                continue;
+            }
+            Quest q = book.quest(id);
+            if (q == null) {
+                p.repeatReadyAt.remove(key);
+                continue;
+            }
+            if (!carryOutstanding(p, q, now)) {
+                continue;
+            }
+            int count = p.completionCount(id);
+            events.addAll(resetQuest(p, id));
+            p.completionCount.put(id, count);
+        }
         return events;
+    }
+
+    /**
+     * Keeps, for each member, the rewards of the finished run they have not claimed. A team reward nobody claimed is kept
+     * once, for the first member.
+     *
+     * @return whether everything owed is kept, so the repeat may go ahead
+     */
+    private boolean carryOutstanding(TeamProgress p, Quest q, long now) {
+        List<UUID> members = new ArrayList<>(eligible(p, null));
+        List<Object[]> owed = new ArrayList<>();
+        for (Reward r : q.rewards) {
+            if (isTeamReward(r)) {
+                if (!members.isEmpty() && !p.claimed.containsKey(TeamProgress.claimKey(r.id(), p.teamId()))) {
+                    owed.add(new Object[] {members.get(0), r});
+                }
+                continue;
+            }
+            for (UUID m : members) {
+                if (!p.isClaimed(r.id(), m)) {
+                    owed.add(new Object[] {m, r});
+                }
+            }
+        }
+        for (Object[] o : owed) {
+            if (needsChoice((Reward) o[1])) {
+                return false;
+            }
+        }
+        for (Object[] o : owed) {
+            UUID member = (UUID) o[0];
+            Reward r = (Reward) o[1];
+            if (!carrier.carry(p.teamId(), member, r)) {
+                return false;
+            }
+            // Marked as claimed at once, so that a repeat that waits after this does not carry the same reward twice.
+            p.claimed.put(TeamProgress.claimKey(r.id(), isTeamReward(r) ? p.teamId() : member), now);
+        }
+        return true;
     }
 
     public boolean canClaim(TeamProgress p, UUID player, Reward reward) {
@@ -259,6 +404,7 @@ public final class ProgressEngine {
         Quest q = questOf(reward);
         if (q != null) {
             p.repeatReadyAt.remove(q.id);
+            p.repeatReadyAt.remove(repeatKey(q.id, player));
         }
     }
 
@@ -333,9 +479,11 @@ public final class ProgressEngine {
 
         p.claimed.put(TeamProgress.claimKey(reward.id(), isTeamReward(reward) ? p.teamId() : player), now);
         Quest owner = questOf(reward);
-        if (owner != null && QuestRules.repeatable(book, owner) && owner.rewards.stream().allMatch(r -> p.isClaimed(r.id(), player))) {
-
-            p.repeatReadyAt.put(owner.id, now + owner.repeatCooldown * 1000L);
+        if (owner != null && QuestRules.repeatable(book, owner)) {
+            // The claimer's own cooldown starts when they have everything they are owed; nobody else's matters to it.
+            if (claimedAll(p, owner, player)) {
+                p.repeatReadyAt.put(repeatKey(owner.id, player), now + owner.repeatCooldown * 1000L);
+            }
         }
         return true;
     }
@@ -346,7 +494,7 @@ public final class ProgressEngine {
             for (Quest q : book.allQuests()) {
                 for (Reward r : q.rewards) {
                     if (r.id().equals(rewardId)) {
-                        p.repeatReadyAt.remove(q.id);
+                        clearRepeat(p, q.id);
                     }
                 }
             }

@@ -16,6 +16,7 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.network.PacketBuffer;
 import net.minecraftforge.fml.relauncher.Side;
 
+import com.levviata.reflib.api.net.MessageLimit;
 import com.levviata.reflib.api.net.ReflibChannel;
 import com.levviata.reflib.api.net.ReflibMessage;
 
@@ -23,12 +24,13 @@ public final class MessageRegistry {
 
     public static final int MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
-    public static final int MAX_FRAGMENT_BYTES = 28_000;
+    public static final int MAX_FRAGMENT_BYTES = NetLimits.MAX_FRAGMENT_BYTES;
 
     public static final int MAX_FRAGMENTS = (MAX_MESSAGE_BYTES + MAX_FRAGMENT_BYTES - 1) / MAX_FRAGMENT_BYTES;
 
     private record Entry(Class<? extends ReflibMessage> type, Side receiver,
-                         ReflibChannel.Handler<ReflibMessage> handler, Constructor<? extends ReflibMessage> ctor) {}
+                         ReflibChannel.Handler<ReflibMessage> handler, Constructor<? extends ReflibMessage> ctor,
+                         MessageLimit limit) {}
 
     private final String name;
     private final String protocolVersion;
@@ -44,6 +46,12 @@ public final class MessageRegistry {
     @SuppressWarnings("unchecked")
     public synchronized <M extends ReflibMessage> void register(Class<M> type, Side receiver,
                                                                 ReflibChannel.Handler<M> handler) {
+        register(type, receiver, handler, MessageLimit.ordinary());
+    }
+
+    @SuppressWarnings("unchecked")
+    public synchronized <M extends ReflibMessage> void register(Class<M> type, Side receiver,
+                                                                ReflibChannel.Handler<M> handler, MessageLimit limit) {
         if (frozen) {
             throw new IllegalStateException("Channel '" + name + "' is already in use; register all messages first");
         }
@@ -62,7 +70,7 @@ public final class MessageRegistry {
         } catch (ReflectiveOperationException ex) {
             throw new IllegalArgumentException(type.getName() + " needs a no-argument constructor", ex);
         }
-        entries.add(new Entry(type, receiver, (ReflibChannel.Handler<ReflibMessage>) handler, ctor));
+        entries.add(new Entry(type, receiver, (ReflibChannel.Handler<ReflibMessage>) handler, ctor, limit));
     }
 
     public synchronized int signature() {
@@ -88,6 +96,15 @@ public final class MessageRegistry {
 
     public synchronized Side receiverOf(int id) {
         return entries.get(id).receiver;
+    }
+
+    /** Whether {@code id} is a registered message that is addressed to {@code side}; checked before anything is kept for it. */
+    public synchronized boolean acceptsOn(int id, Side side) {
+        return id >= 0 && id < entries.size() && entries.get(id).receiver == side;
+    }
+
+    public synchronized MessageLimit limitOf(int id) {
+        return entries.get(id).limit;
     }
 
     public byte[] encode(ReflibMessage message) {

@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -76,6 +75,20 @@ public final class PlayerTags {
         return save(player);
     }
 
+    public boolean isLoaded(UUID player) {
+        return loaded.containsKey(player);
+    }
+
+    /**
+     * Drops a player's tags from memory, for when they are not needed for now. Tags still waiting to be written are kept:
+     * they exist nowhere else. They are read again from disk the next time anything asks for them.
+     */
+    public void unload(UUID player) {
+        if (!unsaved.contains(player)) {
+            loaded.remove(player);
+        }
+    }
+
     /** Every player that has tags, on disk or waiting to be written. */
     public Set<UUID> players() {
         Set<UUID> out = new LinkedHashSet<>(loaded.keySet());
@@ -123,7 +136,7 @@ public final class PlayerTags {
             } catch (IOException | RuntimeException ex) {
                 errors.accept("Cannot read " + file + ", keeping it as .broken: " + ex.getMessage());
                 try {
-                    Files.move(file, folder.resolve(player + SUFFIX + ".broken"), StandardCopyOption.REPLACE_EXISTING);
+                    DataFiles.setAside(file);
                 } catch (IOException moveFailed) {
                     errors.accept("Cannot move " + file + " aside: " + moveFailed.getMessage());
                 }

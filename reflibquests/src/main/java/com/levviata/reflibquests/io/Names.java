@@ -72,21 +72,6 @@ public final class Names {
     }
 
     public static WeightedReward pick(List<WeightedReward> entries, float emptyWeight, Random random) {
-        double total = Math.max(0, emptyWeight);
-        for (WeightedReward w : entries) {
-            total += Math.max(0, w.weight());
-        }
-        if (total <= 0) {
-            return null;
-        }
-        double roll = random.nextDouble() * total;
-        for (WeightedReward w : entries) {
-            double weight = Math.max(0, w.weight());
-            if (roll < weight) {
-                return w;
-            }
-            roll -= weight;
-        }
-        return null;
+        return com.levviata.reflibquests.game.RewardTables.pick(entries, emptyWeight, random);
     }
 }

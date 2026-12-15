@@ -96,6 +96,18 @@ public class ReflibQuestsMod {
         if (qs != null && event.player instanceof EntityPlayerMP) {
             qs.syncPlayer((EntityPlayerMP) event.player);
             qs.deliverHeld((EntityPlayerMP) event.player);
+            if (event.player.getHealth() > 0) {
+                // A player who left on the death screen gets the book now, if the respawn did not already.
+                giveKeptBooks(event.player);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onLogout(net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent event) {
+        QuestServer qs = QuestServer.get();
+        if (qs != null && event.player instanceof EntityPlayerMP) {
+            qs.onPlayerLogout(event.player.getUniqueID());
         }
     }
 
@@ -117,8 +129,6 @@ public class ReflibQuestsMod {
         }
     }
 
-    private static final java.util.Map<java.util.UUID, java.util.List<net.minecraft.item.ItemStack>> KEPT_BOOKS = new java.util.concurrent.ConcurrentHashMap<>();
-
     @SubscribeEvent
     public void onDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event) {
         QuestServer qs = QuestServer.get();
@@ -129,17 +139,19 @@ public class ReflibQuestsMod {
         net.minecraft.entity.EntityLivingBase dying = event.getEntityLiving();
         if (dying instanceof EntityPlayerMP) {
             if (!book.settings.getBool("drop_book_on_death", false)) {
-                java.util.List<net.minecraft.item.ItemStack> kept = new java.util.ArrayList<>();
-                java.util.Iterator<net.minecraft.entity.item.EntityItem> it = event.getDrops().iterator();
-                while (it.hasNext()) {
-                    net.minecraft.item.ItemStack stack = it.next().getItem();
+                // Written to the player's tag file now, not kept in memory: leaving on the death screen, or the server
+                // stopping there, must not lose the book. If it cannot be written, it drops like any item instead.
+                java.util.List<net.minecraft.entity.item.EntityItem> books = new java.util.ArrayList<>();
+                java.util.List<String> kept = new java.util.ArrayList<>();
+                for (net.minecraft.entity.item.EntityItem drop : event.getDrops()) {
+                    net.minecraft.item.ItemStack stack = drop.getItem();
                     if (stack.getItem() == QUEST_BOOK) {
-                        kept.add(stack.copy());
-                        it.remove();
+                        books.add(drop);
+                        kept.add(stack.writeToNBT(new net.minecraft.nbt.NBTTagCompound()).toString());
                     }
                 }
-                if (!kept.isEmpty()) {
-                    KEPT_BOOKS.put(dying.getUniqueID(), kept);
+                if (!kept.isEmpty() && qs.keepBooks(dying.getUniqueID(), kept)) {
+                    event.getDrops().removeAll(books);
                 }
             }
             return;
@@ -180,14 +192,29 @@ public class ReflibQuestsMod {
         if (qs != null && event.player instanceof EntityPlayerMP) {
             qs.deliverHeld((EntityPlayerMP) event.player);
         }
-        java.util.List<net.minecraft.item.ItemStack> kept = KEPT_BOOKS.remove(event.player.getUniqueID());
-        if (kept != null) {
-            for (net.minecraft.item.ItemStack stack : kept) {
-                if (!event.player.inventory.addItemStackToInventory(stack)) {
-                    event.player.dropItem(stack, false);
+        giveKeptBooks(event.player);
+    }
+
+    /**
+     * Gives back the Quest Books the player kept through their death. They are taken off the list only after they are in
+     * the inventory, so a crash in between gives a book twice rather than none.
+     */
+    private static void giveKeptBooks(net.minecraft.entity.player.EntityPlayer player) {
+        QuestServer qs = QuestServer.get();
+        if (qs == null || !(player instanceof EntityPlayerMP) || !qs.hasKeptBooks(player.getUniqueID())) {
+            return;
+        }
+        for (String text : qs.keptBooks(player.getUniqueID())) {
+            try {
+                net.minecraft.item.ItemStack stack = new net.minecraft.item.ItemStack(net.minecraft.nbt.JsonToNBT.getTagFromJson(text));
+                if (!stack.isEmpty() && !player.inventory.addItemStackToInventory(stack)) {
+                    player.dropItem(stack, false);
                 }
+            } catch (net.minecraft.nbt.NBTException | RuntimeException ex) {
+                LOGGER.error("A kept Quest Book of {} cannot be read and is skipped: {}", player.getName(), ex.toString());
             }
         }
+        qs.clearKeptBooks(player.getUniqueID());
     }
 
     @SubscribeEvent
