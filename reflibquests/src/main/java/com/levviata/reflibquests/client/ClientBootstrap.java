@@ -92,6 +92,11 @@ public final class ClientBootstrap {
         });
     }
 
+    /** Builds the item selector's list once the game has loaded. The selector is package-private, so the mod class comes through here. */
+    public static void warmItemCatalog() {
+        SelectorScreen.warmItems();
+    }
+
     public static void showToast(String title, String text) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.player == null) {

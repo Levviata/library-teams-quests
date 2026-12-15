@@ -13,6 +13,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.AdvancementEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
@@ -63,6 +64,18 @@ public class ReflibQuestsMod {
     @Mod.EventHandler
     public void init(net.minecraftforge.fml.common.event.FMLInitializationEvent event) {
         com.levviata.reflibquests.game.Permissions.register();
+    }
+
+    /** Every mod has registered its items by now, so the item selector's list can be built once, here, and not when it is first opened. */
+    @Mod.EventHandler
+    public void loadComplete(FMLLoadCompleteEvent event) {
+        if (net.minecraftforge.fml.common.FMLCommonHandler.instance().getSide() == Side.CLIENT) {
+            try {
+                com.levviata.reflibquests.client.ClientBootstrap.warmItemCatalog();
+            } catch (RuntimeException | LinkageError ex) {
+                LOGGER.warn("Could not build the item selector's list at load; it is built when first opened: {}", ex.toString());
+            }
+        }
     }
 
     @Mod.EventHandler

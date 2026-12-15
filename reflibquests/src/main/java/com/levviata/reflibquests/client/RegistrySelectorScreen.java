@@ -262,8 +262,10 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected CellSort.Key sortKey(Cell cell) {
-        String mod = mode == MatchKind.FLUID.ordinal() ? SelectorScreen.fluidMod(cell.id()) : CellSort.modOf(cell.id());
-        return CellSort.Key.of(cell.label(), cell.id(), mod);
+            if (mode == MatchKind.FLUID.ordinal()) {
+            return SelectorScreen.fluidSortKey(cell.label(), cell.id());
+        }
+        return CellSort.Key.of(cell.label(), cell.id(), CellSort.modOf(cell.id()));
     }
 
     @Override
@@ -273,7 +275,7 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected String modeName() {
-        return MatchKind.values()[mode].listName();
+        return mode == MatchKind.FLUID.ordinal() ? SelectorScreen.FLUIDS_MODE : MatchKind.values()[mode].listName();
     }
 
     @Override
@@ -310,21 +312,16 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
             return;
         }
         if (mode == MatchKind.FLUID.ordinal()) {
-            SelectorScreen.drawFluid(mc, selected[mode].id(), p.x() + 2, p.y() + 2, 28);
+            SelectorScreen.drawFluidPreview(mc, selected[mode].id(), p);
         } else {
             renderItemBig(p, selected[mode].icon());
         }
     }
 
     @Override
-    protected boolean previewIsSlot() {
-        return mode != MatchKind.FLUID.ordinal();
-    }
-
-    @Override
     protected void drawCell(Cell cell, int cx, int cy) {
         if (mode == MatchKind.FLUID.ordinal()) {
-            SelectorScreen.drawFluid(mc, cell.id(), cx + 1, cy + 1, 16);
+            SelectorScreen.drawFluidCell(mc, cell.id(), cx, cy);
         } else {
             renderItem(cell.icon(), cx + 1, cy + 1);
         }
@@ -334,6 +331,10 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     protected void drawCellTooltip(Cell cell, int mouseX, int mouseY) {
         List<String> lines = new ArrayList<>();
         lines.add(cell.label());
+        if (mode == MatchKind.FLUID.ordinal()) {
+            drawHoveringText(SelectorScreen.fluidTooltip(cell.label(), cell.id()), mouseX, mouseY);
+            return;
+        }
         lines.add(idTitle(cell.id()));
         if (cell.any()) {
             lines.add("\u00a77Matches any block");

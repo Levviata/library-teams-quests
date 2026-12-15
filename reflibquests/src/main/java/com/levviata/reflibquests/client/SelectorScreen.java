@@ -65,7 +65,6 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return selectedItem.isEmpty() ? "\u00a7oNothing Selected" : selectedItem.getDisplayName();
     }
 
-    private static final int MAX_ITEMS = 12000;
     private static List<ItemStack> allItems;
 
     record Cell(ItemStack stack, ImageCatalog.Entry image, String fluid) {}
@@ -197,6 +196,36 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return mod != null ? mod.getName() : domain;
     }
 
+    /** The List Mode name of the fluid list, in the fluid selector and in the Observation selector's fluid mode. */
+    static final String FLUIDS_MODE = "All Fluids";
+
+    /** A fluid cell of either selector: its texture, 16 px, inside the grid slot at {@code cx, cy}. */
+    static void drawFluidCell(net.minecraft.client.Minecraft mc, String fluidName, int cx, int cy) {
+        if (fluidTexture(fluidName) != null) {
+            drawFluid(mc, fluidName, cx + 1, cy + 1, 16);
+        }
+    }
+
+    /** The chosen fluid in a preview box; false when it has no texture to draw. */
+    static boolean drawFluidPreview(net.minecraft.client.Minecraft mc, String fluidName, Rect p) {
+        if (fluidName == null || fluidTexture(fluidName) == null) {
+            return false;
+        }
+        drawFluid(mc, fluidName, p.x() + 2, p.y() + 2, 28);
+        return true;
+    }
+
+    /** What a fluid cell says when hovered: its name, then the mod its texture comes from. */
+    static List<String> fluidTooltip(String displayName, String fluidName) {
+        return List.of(displayName, "\u00a79\u00a7o" + fluidMod(fluidName));
+    }
+
+    /** How a fluid cell sorts: by name, ID and the mod its texture comes from. */
+    static CellSort.Key fluidSortKey(String displayName, String fluidName) {
+        String texture = fluidTexture(fluidName);
+        return CellSort.Key.of(displayName, fluidName, texture == null ? "" : CellSort.modOf(texture));
+    }
+
     static List<String> allFluids() {
         List<String> names = new ArrayList<>(net.minecraftforge.fluids.FluidRegistry.getRegisteredFluids().keySet());
         java.util.Collections.sort(names);
@@ -236,28 +265,46 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return this;
     }
 
+    /**
+     * Every item the item selector offers, built once and kept. There is no cap on the count: a cap cut off whatever mods come last in the
+     * registry in a big pack. {@link #warmItems} builds it when the game has loaded, so opening the selector does not have to.
+     */
     private static synchronized List<ItemStack> everything() {
         if (allItems == null) {
-            List<ItemStack> out = new ArrayList<>();
-            for (Item item : ForgeRegistries.ITEMS) {
-                NonNullList<ItemStack> subs = NonNullList.create();
-                try {
-                    item.getSubItems(CreativeTabs.SEARCH, subs);
-                } catch (RuntimeException ex) {
-                    subs.clear();
-                }
-                if (subs.isEmpty() && item.getCreativeTab() != null) {
-                    subs.add(new ItemStack(item));
-                }
-                for (ItemStack s : subs) {
-                    if (!s.isEmpty() && out.size() < MAX_ITEMS) {
-                        out.add(s);
-                    }
-                }
-            }
-            allItems = out;
+            allItems = buildItems(null);
         }
         return allItems;
+    }
+
+    /** Builds the item list at the end of loading. A list that had an item fail is dropped, to be built again in a world, where that item may work. */
+    public static synchronized void warmItems() {
+        boolean[] failed = {false};
+        List<ItemStack> out = buildItems(failed);
+        allItems = failed[0] ? null : out;
+    }
+
+    private static List<ItemStack> buildItems(boolean[] failed) {
+        List<ItemStack> out = new ArrayList<>();
+        for (Item item : ForgeRegistries.ITEMS) {
+            NonNullList<ItemStack> subs = NonNullList.create();
+            try {
+                item.getSubItems(CreativeTabs.SEARCH, subs);
+            } catch (RuntimeException ex) {
+                subs.clear();
+                if (failed != null) {
+                    failed[0] = true;
+                }
+            }
+            if (subs.isEmpty() && item.getCreativeTab() != null) {
+                subs.add(new ItemStack(item));
+            }
+            for (ItemStack s : subs) {
+                if (!s.isEmpty()) {
+                    out.add(s);
+                }
+            }
+        }
+        return out;
     }
 
     @Override
@@ -328,9 +375,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected CellSort.Key sortKey(Cell cell) {
         if (cell.fluid() != null) {
-            // The mod a fluid belongs to is the one its texture comes from.
-            String texture = fluidTexture(cell.fluid());
-            return CellSort.Key.of(cell.stack().getDisplayName(), cell.fluid(), texture == null ? "" : CellSort.modOf(texture));
+            return fluidSortKey(cell.stack().getDisplayName(), cell.fluid());
         }
         if (cell.image() != null) {
             if (cell.image() == unknownImage) {
@@ -370,7 +415,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
 
     @Override
     protected String modeName() {
-        return fluidMode ? "All Fluids" : images ? "All Images" : mode == 0 ? "All Items" : "Inventory";
+        return fluidMode ? FLUIDS_MODE : images ? "All Images" : mode == 0 ? "All Items" : "Inventory";
     }
 
     @Override
@@ -406,8 +451,8 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             if (selectedImage != null) {
                 drawImage(selectedImage, p.x() + 2, p.y() + 2, 28);
             }
-        } else if (fluidMode && selectedFluid != null && fluidTexture(selectedFluid) != null) {
-            drawFluid(mc, selectedFluid, p.x() + 2, p.y() + 2, 28);
+        } else if (fluidMode && drawFluidPreview(mc, selectedFluid, p)) {
+            return;
         } else {
             renderItemBig(p, selectedItem);
         }
@@ -489,10 +534,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected void drawCell(Cell cell, int cx, int cy) {
         if (cell.fluid() != null) {
-            String tex = fluidTexture(cell.fluid());
-            if (tex != null) {
-                drawFluid(mc, cell.fluid(), cx + 1, cy + 1, 16);
-            }
+            drawFluidCell(mc, cell.fluid(), cx, cy);
         } else if (cell.image() != null) {
             drawImage(cell.image(), cx + 1, cy + 1, 16);
         } else if (!cell.stack().isEmpty()) {
@@ -507,7 +549,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected void drawCellTooltip(Cell hovered, int mouseX, int mouseY) {
         if (hovered.fluid() != null) {
-            drawHoveringText(List.of(hovered.stack().getDisplayName(), "§9§o" + fluidMod(hovered.fluid())), mouseX, mouseY);
+            drawHoveringText(fluidTooltip(hovered.stack().getDisplayName(), hovered.fluid()), mouseX, mouseY);
         } else if (hovered.image() != null) {
             drawHoveringText(List.of(idTitle(hovered.image().id()), "§9§o" + hovered.image().modName()), mouseX, mouseY);
         } else if (!hovered.stack().isEmpty()) {
