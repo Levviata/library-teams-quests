@@ -290,7 +290,7 @@ class ProgressTest {
     }
 
     @Test
-    void forceCompleteWaitsForDependenciesUnlessAskedToCompleteThemToo() {
+    void forceCompleteCompletesALockedQuestAndLeavesItsDependencies() {
         quest("A", check("TA"));
         Quest b = quest("B", check("TB"));
         b.dependencies.add("A");
@@ -298,14 +298,10 @@ class ProgressTest {
         c.dependencies.add("B");
         ready();
         engine.forceComplete(team, "C", 1);
-        assertFalse(team.isCompleted("C"), "a locked quest does not complete until its dependencies are resolved");
-        assertEquals(1, team.taskProgress("TC"), "its tasks are done, though");
-        engine.forceComplete(team, "A", 2);
-        assertTrue(team.isCompleted("A"));
-        assertFalse(team.isCompleted("C"));
-        engine.forceComplete(team, "B", 3);
-        assertTrue(team.isCompleted("B"));
-        assertTrue(team.isCompleted("C"), "it completes by itself once the last dependency is done");
+        assertTrue(team.isCompleted("C"));
+        assertEquals(1, team.taskProgress("TC"));
+        assertFalse(team.isCompleted("B"));
+        assertFalse(team.isCompleted("A"));
     }
 
     @Test
@@ -527,8 +523,8 @@ class ProgressTest {
         quest("B", check("tb")).dependencies.add("A");
         ready();
         engine.change(team, ChangeProgress.COMPLETE, "B", 1000);
-        assertFalse(team.isCompleted("B"), "it still waits for A");
-        assertFalse(team.isCompleted("A"));
+        assertTrue(team.isCompleted("B"));
+        assertFalse(team.isCompleted("A"), "dependencies are only followed when asked");
         engine.change(team, ChangeProgress.COMPLETE_DEPS, "B", 1000);
         assertTrue(team.isCompleted("A") && team.isCompleted("B"));
         engine.change(team, ChangeProgress.RESET, "B", 1000);

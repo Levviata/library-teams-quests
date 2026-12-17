@@ -420,6 +420,7 @@ public final class TaskTracker {
         NbtMode mode = NbtMode.of(t.params());
         long need = t.maxProgress() - team.taskProgress(t.id());
         long taken = 0;
+        boolean wouldNotPart = false;
         for (int i = 0; i < player.inventory.mainInventory.size() && taken < need; i++) {
             while (taken < need) {
                 ItemStack stack = player.inventory.mainInventory.get(i);
@@ -437,11 +438,23 @@ public final class TaskTracker {
                     break;
                 }
                 net.minecraftforge.fluids.FluidStack drained = handler.drain((int) Math.min(contained.amount, need - taken), true);
+                // A bucket only empties whole: take it all and give back a partly filled one with the rest.
+                ItemStack rest = ItemStack.EMPTY;
+                int wanted = (int) Math.min(contained.amount, need - taken);
+                if ((drained == null || drained.amount <= 0) && contained.amount > wanted
+                        && com.levviata.reflibquests.PartialBucketItem.isBucket(one)) {
+                    drained = handler.drain(contained.amount, true);
+                    if (drained != null && drained.amount == contained.amount) {
+                        rest = com.levviata.reflibquests.PartialBucketItem.of(
+                                new net.minecraftforge.fluids.FluidStack(contained, contained.amount - wanted));
+                    }
+                }
                 if (drained == null || drained.amount <= 0) {
+                    wouldNotPart |= contained.amount > need - taken;
                     break;
                 }
-                taken += drained.amount;
-                ItemStack result = handler.getContainer();
+                taken += Math.min(drained.amount, need - taken);
+                ItemStack result = rest.isEmpty() ? handler.getContainer() : rest;
                 if (stack.getCount() == 1) {
                     player.inventory.mainInventory.set(i, result);
                 } else {
@@ -449,12 +462,12 @@ public final class TaskTracker {
                     if (!player.inventory.addItemStackToInventory(result)) {
                         player.dropItem(result, false);
                     }
-                    break;
                 }
             }
         }
         if (taken == 0) {
-            return "You aren't carrying a container with that fluid.";
+            return wouldNotPart ? "Your container holds more than the " + need + " mB still needed and can't be partly emptied."
+                    : "You aren't carrying a container with that fluid.";
         }
         quests.addTaskProgress(player, t, taken);
         player.inventoryContainer.detectAndSendChanges();

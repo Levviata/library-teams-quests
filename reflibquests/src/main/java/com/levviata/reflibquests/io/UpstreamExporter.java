@@ -33,6 +33,7 @@ import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.ImageDepth;
 import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.model.TextBox;
+import com.levviata.reflibquests.model.WeightGroups;
 
 public final class UpstreamExporter {
 
@@ -167,6 +168,8 @@ public final class UpstreamExporter {
             DataNode.Compound raw = ImageDepth.forExport(i.raw().without("title").with("id", i.id()));
             (TextBox.is(raw) ? texts : images).add(raw);
         }
+        o = setOrRemove(o, "tags", c.tags.isEmpty() ? null : new DataNode.Lst(c.tags.stream().<DataNode>map(DataNode.Str::new).toList()));
+        o = setOrRemove(o, "autofocus_id", c.autofocusId.isEmpty() ? null : new DataNode.Str(c.autofocusId));
         o = o.with("quests", new DataNode.Lst(quests)).with("quest_links", new DataNode.Lst(links)).with("images", new DataNode.Lst(images));
         return texts.isEmpty() ? o : o.with("text_boxes", new DataNode.Lst(texts));
     }
@@ -214,24 +217,36 @@ public final class UpstreamExporter {
         o = flag(o, "or_tasks", q.orTasks);
         List<DataNode> tasks = new ArrayList<>();
         for (Task t : q.tasks) {
-            tasks.add(DataNode.Compound.empty().with("id", t.id()).with("type", t.type()).with("__params", withoutOurs(t.params()).without("title")));
+            tasks.add(DataNode.Compound.empty().with("id", t.id()).with("type", t.type()).with("__params", withOursApart(t.params()).without("title")));
         }
         List<DataNode> rewards = new ArrayList<>();
         for (Reward r : q.rewards) {
-            rewards.add(DataNode.Compound.empty().with("id", r.id()).with("type", r.type()).with("__params", withoutOurs(r.params())));
+            rewards.add(DataNode.Compound.empty().with("id", r.id()).with("type", r.type()).with("__params", withOursApart(r.params())));
         }
         return o.with("tasks", flatten(tasks)).with("rewards", flatten(rewards));
     }
 
-    private static final java.util.Set<String> OURS_ONLY = java.util.Set.of(
-            "match_components", "nbt_mode", "ignore_metadata", "ignore_damage", "properties");
+    /**
+     * These files are also where this mod loads the book from, so what FTB Quests has no field for cannot just be left
+     * out. It goes under a key of its own, which FTB Quests does not read.
+     */
+    static final String OURS_KEY = "reflib_options";
+    /** Table weight groups, kept the same way. */
+    static final String GROUPS_KEY = "weight_groups";
 
-    private static DataNode.Compound withoutOurs(DataNode.Compound params) {
-        DataNode.Compound out = params;
+    private static final java.util.Set<String> OURS_ONLY = java.util.Set.of(
+            "nbt_mode", "ignore_metadata", "ignore_damage", "properties");
+
+    private static DataNode.Compound withOursApart(DataNode.Compound params) {
+        DataNode.Compound out = params.without("match_components").without(OURS_KEY);
+        DataNode.Compound ours = DataNode.Compound.empty();
         for (String key : OURS_ONLY) {
-            out = out.without(key);
+            if (out.has(key)) {
+                ours = ours.with(key, out.get(key));
+                out = out.without(key);
+            }
         }
-        return out;
+        return ours.entries().isEmpty() ? out : out.with(OURS_KEY, ours);
     }
 
     private static DataNode.Lst flatten(List<DataNode> items) {
@@ -267,15 +282,18 @@ public final class UpstreamExporter {
         for (RewardTable t : book.tables().values()) {
             String name = uniqueFile(t.filename.isEmpty() ? t.id : t.filename, used);
             used.add(name);
-            DataNode.Compound o = t.raw.without("title").without("rewards").with("id", t.id).with("order_index", index++);
+            DataNode.Compound o = t.raw.without("title").without("rewards").without(GROUPS_KEY).with("id", t.id).with("order_index", index++);
             o = o.with("empty_weight", (double) t.emptyWeight).with("loot_size", t.lootSize);
+            if (!t.groups.isEmpty()) {
+                o = o.with(GROUPS_KEY, WeightGroups.write(t.groups));
+            }
             List<DataNode> rewards = new ArrayList<>();
             for (WeightedReward w : t.entries) {
                 DataNode.Compound r = DataNode.Compound.empty().with("id", w.reward().id());
                 if (!w.reward().type().equals("item")) {
                     r = r.with("type", w.reward().type());
                 }
-                for (var e : withoutOurs(w.reward().params()).entries().entrySet()) {
+                for (var e : withOursApart(w.reward().params()).entries().entrySet()) {
                     r = r.with(e.getKey(), e.getValue());
                 }
                 if (w.weight() != 1f) {

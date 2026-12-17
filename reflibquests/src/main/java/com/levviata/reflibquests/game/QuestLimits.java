@@ -38,7 +38,7 @@ public final class QuestLimits {
         RATE_DEFAULTS.put("toggle_pin", new Rate(10, 5, 4096, false));
         RATE_DEFAULTS.put("claim_emergency", new Rate(5, 1, 8192, false));
         // Edits come in a stream while an editor drags things around.
-        RATE_DEFAULTS.put("edit", new Rate(40, 20, 65_536, false));
+        RATE_DEFAULTS.put("edit", new Rate(40, 20, 262_144, false));
         // Each of these walks the whole book, serializes a lot, or writes a file.
         RATE_DEFAULTS.put("claim_all", new Rate(3, 0.5, 1024, true));
         RATE_DEFAULTS.put("language", new Rate(3, 0.05, 1024, true));

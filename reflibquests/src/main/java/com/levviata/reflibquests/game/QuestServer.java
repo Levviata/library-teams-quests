@@ -777,10 +777,10 @@ public final class QuestServer {
 
     private static final java.util.Set<String> TASK_OPS = java.util.Set.of(
             "add_task", "remove_task", "task_value", "delete_quest", "delete_chapter", "create_quest", "paste_task", "paste_reward",
-            "set_task_prop", "paste_items");
+            "set_task_prop", "paste_items", "delete_quests", "delete_items");
 
     private void editApplied(String op) {
-        changed(TASK_OPS.contains(op) || op.equals("delete_quest") || op.equals("delete_chapter"));
+        changed(TASK_OPS.contains(op));
     }
 
     private void changed(boolean structural) {

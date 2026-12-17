@@ -219,6 +219,13 @@ public final class ProgressEngine {
                 events.add(new ProgressEvent.QuestStarted(id));
             }
         }
+        // Completed whatever its dependencies say: asked for by an editor or a command.
+        for (String id : seen) {
+            Quest target = book.quest(id);
+            if (target != null && !p.isCompleted(id)) {
+                complete(p, target, now, events);
+            }
+        }
         settle(p, now, events);
         return events;
     }

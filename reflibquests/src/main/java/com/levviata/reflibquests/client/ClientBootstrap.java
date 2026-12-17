@@ -136,6 +136,8 @@ public final class ClientBootstrap {
     public void onModels(net.minecraftforge.client.event.ModelRegistryEvent event) {
         net.minecraftforge.client.model.ModelLoader.setCustomModelResourceLocation(com.levviata.reflibquests.ReflibQuestsMod.LOOT_CRATE, 0,
                 new net.minecraft.client.renderer.block.model.ModelResourceLocation(com.levviata.reflibquests.ReflibQuestsMod.LOOT_CRATE.getRegistryName(), "inventory"));
+        net.minecraftforge.client.model.ModelLoader.setCustomModelResourceLocation(com.levviata.reflibquests.ReflibQuestsMod.PARTIAL_BUCKET, 0,
+                new net.minecraft.client.renderer.block.model.ModelResourceLocation(com.levviata.reflibquests.ReflibQuestsMod.PARTIAL_BUCKET.getRegistryName(), "inventory"));
         net.minecraft.client.renderer.color.ItemColors colors = Minecraft.getMinecraft().getItemColors();
         if (colors != null) {
             colors.registerItemColorHandler((stack, layer) -> com.levviata.reflibquests.LootCrates.color(stack), com.levviata.reflibquests.ReflibQuestsMod.LOOT_CRATE);

@@ -3163,6 +3163,11 @@ final class QuestBookWidget extends Widget {
                 com.levviata.reflibquests.model.BookEditor.isLocked(image), done -> {
                     // A text object with no words left is removed, as an empty box is in a paint program.
                     if (done.box().isBlank()) {
+                        // A locked object is never deleted, here as anywhere else.
+                        if (com.levviata.reflibquests.model.BookEditor.isLocked(image)) {
+                            ChangeLog.add(lockedDeleteText(1), "", "");
+                            return;
+                        }
                         send("delete_image", args("id", id));
                         return;
                     }

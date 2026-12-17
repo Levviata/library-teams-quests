@@ -30,6 +30,7 @@ import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.QuestBook;
+import com.levviata.reflibquests.model.WeightGroups;
 
 public final class UpstreamImporter {
 
@@ -188,6 +189,12 @@ public final class UpstreamImporter {
             chapter.minWindowWidth = c.getInt("default_min_width", 0);
             chapter.preset = c.getString("preset", "");
             chapter.defaultRepeatable = c.getBool("default_repeatable_quest", false);
+            for (DataNode tag : c.getList("tags")) {
+                if (tag instanceof DataNode.Str s && !s.value().isBlank()) {
+                    chapter.tags.add(s.value());
+                }
+            }
+            chapter.autofocusId = Ids.normalize(c.getString("autofocus_id", ""));
             chapter.raw = c.without("quests").without("quest_links").without("images").without("text_boxes");
             for (DataNode qn : c.getList("quests")) {
                 if (qn instanceof DataNode.Compound qc) {
@@ -287,7 +294,7 @@ public final class UpstreamImporter {
                     problems.add("task without id in quest " + id);
                     continue;
                 }
-                q.tasks.add(Task.of(tid, Ids.stripNamespace(tc.getString("type", "")), tc.without("id").without("type").without("match_components")));
+                q.tasks.add(Task.of(tid, Ids.stripNamespace(tc.getString("type", "")), restoreOurs(tc.without("id").without("type").without("match_components"))));
                 tasks++;
             }
         }
@@ -311,7 +318,15 @@ public final class UpstreamImporter {
         }
         String type = rc.has("type") ? Ids.stripNamespace(rc.getString("type", "")) : "item";
         rewards++;
-        return new Reward(rid, type, rc.without("id").without("type"));
+        return new Reward(rid, type, restoreOurs(rc.without("id").without("type")));
+    }
+
+    private static DataNode.Compound restoreOurs(DataNode.Compound params) {
+        DataNode.Compound out = params.without(UpstreamExporter.OURS_KEY);
+        for (var e : params.getCompound(UpstreamExporter.OURS_KEY).entries().entrySet()) {
+            out = out.with(e.getKey(), e.getValue());
+        }
+        return out;
     }
 
     private void readTables(Path folder, QuestBook book) {
@@ -335,7 +350,7 @@ public final class UpstreamImporter {
             t.order = c.getInt("order_index", 0);
             t.emptyWeight = (float) c.getDouble("empty_weight", 0);
             t.lootSize = c.getInt("loot_size", 0);
-            t.raw = c.without("rewards");
+            t.raw = c.without("rewards").without(UpstreamExporter.GROUPS_KEY);
             for (DataNode rn : c.getList("rewards")) {
                 if (rn instanceof DataNode.Compound rc) {
                     Reward r = readReward(rc, "reward table " + id);
@@ -346,6 +361,8 @@ public final class UpstreamImporter {
                     }
                 }
             }
+            t.groups.addAll(WeightGroups.read(c.getList(UpstreamExporter.GROUPS_KEY)));
+            WeightGroups.normalize(t);
             book.tables().put(id, t);
         }
     }

@@ -36,6 +36,7 @@ public class ReflibQuestsMod {
 
     public static final net.minecraft.item.Item QUEST_BOOK = new QuestBookItem();
     public static final net.minecraft.item.Item LOOT_CRATE = new LootCrateItem();
+    public static final net.minecraft.item.Item PARTIAL_BUCKET = new PartialBucketItem();
 
     private int serverTicks;
 
@@ -43,6 +44,7 @@ public class ReflibQuestsMod {
     public void registerItems(net.minecraftforge.event.RegistryEvent.Register<net.minecraft.item.Item> event) {
         event.getRegistry().register(QUEST_BOOK);
         event.getRegistry().register(LOOT_CRATE);
+        event.getRegistry().register(PARTIAL_BUCKET);
     }
 
     @Mod.EventHandler

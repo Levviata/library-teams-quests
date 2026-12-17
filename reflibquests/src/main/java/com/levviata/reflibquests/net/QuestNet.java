@@ -506,13 +506,14 @@ public final class QuestNet {
         @Override
         public void write(PacketBuffer buf) {
             buf.writeString(op);
-            buf.writeString(args);
+            // As bytes, not a string: a long description or a big selection passes a string's limit.
+            writeBlob(buf, args.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
 
         @Override
         public void read(PacketBuffer buf) {
             op = buf.readString(64);
-            args = buf.readString(16384);
+            args = new String(readBlob(buf), java.nio.charset.StandardCharsets.UTF_8);
         }
     }
 
