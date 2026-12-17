@@ -88,9 +88,14 @@ tasks.withType(JavaExec).configureEach {
 }
 
 // mcmod.info carries @MOD_VERSION@, filled in from the same version as the jar name.
+def modVersion = rootProject.version.toString()
+
 processResources {
-    inputs.property('modVersion', providers.provider { rootProject.version.toString() })
+    inputs.property('modVersion', modVersion)
+
     filesMatching('mcmod.info') {
-        filter { String line -> line.replace('@MOD_VERSION@', rootProject.version.toString()) }
+        filter { String line ->
+            line.replace('@MOD_VERSION@', modVersion)
+        }
     }
 }
