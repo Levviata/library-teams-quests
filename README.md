@@ -191,7 +191,7 @@ Importing FTB Quest 1.12.2 and 26.1.2 quest books are supported, 26.1.2 importin
 <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
 
 ## Documentation (Commands, Custom API, Quest Events, Quests API...)
-https://levviata.github.io/quests/index.html
+https://levviata.github.io/quests
 
 <details>
 <summary><h1>Referred Teams (reflibteams)</h1></summary>
