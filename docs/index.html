@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overview · Referred Quests API</title>
+<link rel="stylesheet" href="assets/style.css"></head><body>
+<header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav><a href="index.html" class="on">Overview</a><a href="quests-api.html" class="">Quest API</a><a href="quests-events.html" class="">Events</a><a href="groovy.html" class="">GroovyScript</a><a href="reflib.html" class="">Reflib library</a><a href="mods.html" class="">Mods</a><a href="reference.html" class="">Commands &amp; config</a></nav>
+<input id="q" type="search" placeholder="Search API…" autocomplete="off"><div id="hits"></div></header>
+<div class="layout"><aside class="side"><h4>Guide</h4><a class="on" href="index.html">Overview</a><a class="" href="groovy.html">GroovyScript guide</a><a class="" href="mods.html">The four mods</a><a class="" href="reference.html">Commands &amp; config files</a><h4>com.levviata.reflibquests.api</h4><a class="" href="quests-api.html">QuestApi</a><a class="" href="quests-events.html">QuestEvents</a><a class="sub" href="quests-events.html#base">· Base</a><a class="sub" href="quests-events.html#TaskProgress">· TaskProgress</a><a class="sub" href="quests-events.html#QuestStarted">· QuestStarted</a><a class="sub" href="quests-events.html#QuestCompleted">· QuestCompleted</a><a class="sub" href="quests-events.html#ChapterCompleted">· ChapterCompleted</a><a class="sub" href="quests-events.html#CustomTaskCheck">· CustomTaskCheck</a><a class="sub" href="quests-events.html#CustomReward">· CustomReward</a><a class="sub" href="quests-events.html#RewardClaimPre">· RewardClaimPre</a><a class="sub" href="quests-events.html#RewardItemGrant">· RewardItemGrant</a><a class="sub" href="quests-events.html#LootCrateOpen">· LootCrateOpen</a><h4>com.levviata.reflib.api</h4><a class="" href="reflib.html#ReflibApi">ReflibApi</a><a class="" href="reflib.html#ReflibProjects">ReflibProjects</a><a class="" href="reflib.html#Integrations">Integrations</a><a class="" href="reflib.html#Teams">Teams</a><a class="" href="reflib.html#TeamProvider">TeamProvider</a><a class="" href="reflib.html#ReflibChannel">ReflibChannel</a><a class="" href="reflib.html#MessageLimit">MessageLimit</a><a class="" href="reflib.html#DataNode">DataNode</a><a class="" href="reflib.html#Snbt">Snbt</a><a class="" href="reflib.html#DataFiles">DataFiles</a><a class="" href="reflib.html#DataUpgrader">DataUpgrader</a><a class="" href="reflib.html#NbtBridge">NbtBridge</a><a class="" href="reflib.html#SuppliedAssets">SuppliedAssets</a><a class="" href="reflib.html#DirtyTracker">DirtyTracker</a></aside><main>
+<h1>Referred Quests — API documentation</h1>
+<p class="lead">Reference for the public Java API, the Forge events, the GroovyScript bridge and the four mods of the
+<a href="https://github.com/Levviata/quests">Levviata/quests</a> repository: <b>Reference Library</b>, <b>Referred Quests</b>, <b>Referred Teams</b> and
+<b>Reflib Debug Control</b>.</p>
+
+<div class="cards">
+<a class="card" href="quests-api.html"><b>QuestApi</b><span>Push, add and read the progress of custom tasks from code or scripts.</span></a>
+<a class="card" href="quests-events.html"><b>QuestEvents</b><span>Nine Forge events: progress, completion, custom tasks, reward claims, loot crates.</span></a>
+<a class="card" href="groovy.html"><b>GroovyScript guide</b><span>Listen to events and drive custom tasks from <code>.groovy</code> scripts.</span></a>
+<a class="card" href="reflib.html"><b>Reflib library</b><span>Network channel, data model, SNBT, teams, integrations, supplied assets.</span></a>
+<a class="card" href="mods.html"><b>The four mods</b><span>Mod ids, versions, dependencies, side and what each one does.</span></a>
+<a class="card" href="reference.html"><b>Commands &amp; config</b><span><code>/rquests</code>, <code>/rteam</code> and every properties file.</span></a>
+</div>
+
+<h2>Modules</h2>
+<table><tr><th>Gradle module</th><th>Mod id</th><th>Version</th><th>Role</th></tr><tr><td><code>:</code> (root)</td><td><code>reflib</code></td><td>API level 5</td><td>Shared library every other mod depends on.</td></tr><tr><td><code>:reflibquests</code></td><td><code>reflibquests</code></td><td>1.2.0</td><td>The quest book, tasks, rewards, GUI and the public quest API.</td></tr><tr><td><code>:reflibteams</code></td><td><code>reflibteams</code></td><td>1.1.0</td><td>Optional party system that plugs in as the team provider.</td></tr><tr><td><code>:reflibdebug</code></td><td><code>reflibdebug</code></td><td>0.1.0</td><td>Client-only developer tool for driving the game.</td></tr></table>
+
+<h2>Packages</h2>
+<table><tr><th>Package</th><th>Contents</th></tr><tr><td><code>com.levviata.reflibquests.api</code></td><td><a href='quests-api.html'>QuestApi</a>, <a href='quests-events.html'>QuestEvents</a> — the stable surface for other mods and scripts.</td></tr><tr><td><code>com.levviata.reflib.api</code></td><td><a href='reflib.html#ReflibApi'>ReflibApi</a> (API level constant).</td></tr><tr><td><code>com.levviata.reflib.api.project</code></td><td><a href='reflib.html#ReflibProjects'>ReflibProjects</a> — registers a mod against the API level.</td></tr><tr><td><code>com.levviata.reflib.api.integration</code></td><td><a href='reflib.html#Integrations'>Integrations</a> — version-gated soft integrations.</td></tr><tr><td><code>com.levviata.reflib.api.team</code></td><td><a href='reflib.html#Teams'>Teams</a>, <a href='reflib.html#TeamProvider'>TeamProvider</a>, <code>SoloTeamProvider</code>.</td></tr><tr><td><code>com.levviata.reflib.api.net</code></td><td><a href='reflib.html#ReflibChannel'>ReflibChannel</a>, <a href='reflib.html#MessageLimit'>MessageLimit</a>, <code>ReflibMessage</code>.</td></tr><tr><td><code>com.levviata.reflib.api.data</code></td><td><a href='reflib.html#DataNode'>DataNode</a>, <a href='reflib.html#Snbt'>Snbt</a>, <code>Json5</code>, <a href='reflib.html#DataFiles'>DataFiles</a>, <a href='reflib.html#DataUpgrader'>DataUpgrader</a>, <a href='reflib.html#NbtBridge'>NbtBridge</a>.</td></tr><tr><td><code>com.levviata.reflib.api.assets</code></td><td><a href='reflib.html#SuppliedAssets'>SuppliedAssets</a>.</td></tr><tr><td><code>com.levviata.reflib.api.sync</code></td><td><a href='reflib.html#DirtyTracker'>DirtyTracker</a>.</td></tr></table>
+
+<h2>Quick start</h2>
+<h3>Java (Forge mod)</h3>
+<pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> onQuestDone(<span class="ty">QuestEvents</span>.<span class="ty">QuestCompleted</span> e) {
+    <span class="ty">System</span>.out.println(<span <span class="kw">class</span>="str">"Team "</span> + e.getTeamId() + <span <span class="kw">class</span>="str">" finished "</span> + e.getQuestId());
+}
+
+<span class="cm">// elsewhere, on the server thread:</span>
+<span class="ty">QuestApi</span>.addProgress(player, <span <span class="kw">class</span>="str">"my_custom_task"</span>, 1);</code></pre>
+<h3>GroovyScript</h3>
+<pre><code><span class="kw">import</span> com.levviata.reflibquests.api.<span class="ty">QuestApi</span>
+<span class="kw">import</span> com.levviata.reflibquests.api.<span class="ty">QuestEvents</span>
+
+<span class="cm">// see the GroovyScript guide for how to register the listener</span>
+<span class="ty">QuestApi</span>.setProgress(player, <span <span class="kw">class</span>="str">"my_custom_task"</span>, 5)</code></pre>
+
+<div class="note"><b>Threading &amp; sides</b>
+All quest events are posted on the <b>server</b> thread, on the main <code>MinecraftForge.EVENT_BUS</code>. <code>QuestApi</code> must be called on
+the server thread too. Nothing in <code>com.levviata.reflibquests.api</code> exists on the client in a useful way.</div>
+
+<div class="warn"><b>Stability</b>
+Only <code>QuestApi</code> and <code>QuestEvents</code> are meant as a public surface for the quests mod. The event payload types
+<code>Definitions.Reward</code> and <code>Definitions.RewardTable</code> are internal model classes of <code>reflibquests</code>; they are
+exposed through <code>RewardClaimPre</code>, <code>RewardItemGrant</code> and <code>LootCrateOpen</code>, but they are not part of a versioned API.</div>
+</main></div>
+<footer>Generated from the source of <a href="https://github.com/Levviata/quests">Levviata/quests</a> (branch <code>main</code>) · LGPL-2.1-only ·
+Targets Minecraft 1.12.2 (Cleanroom/Forge).</footer>
+<script src="assets/search-index.js"></script><script src="assets/search.js"></script></body></html>

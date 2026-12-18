@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GroovyScript guide · Referred Quests API</title>
+<link rel="stylesheet" href="assets/style.css"></head><body>
+<header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav><a href="index.html" class="">Overview</a><a href="quests-api.html" class="">Quest API</a><a href="quests-events.html" class="">Events</a><a href="groovy.html" class="on">GroovyScript</a><a href="reflib.html" class="">Reflib library</a><a href="mods.html" class="">Mods</a><a href="reference.html" class="">Commands &amp; config</a></nav>
+<input id="q" type="search" placeholder="Search API…" autocomplete="off"><div id="hits"></div></header>
+<div class="layout"><aside class="side"><h4>Guide</h4><a class="" href="index.html">Overview</a><a class="on" href="groovy.html">GroovyScript guide</a><a class="" href="mods.html">The four mods</a><a class="" href="reference.html">Commands &amp; config files</a><h4>com.levviata.reflibquests.api</h4><a class="" href="quests-api.html">QuestApi</a><a class="" href="quests-events.html">QuestEvents</a><a class="sub" href="quests-events.html#base">· Base</a><a class="sub" href="quests-events.html#TaskProgress">· TaskProgress</a><a class="sub" href="quests-events.html#QuestStarted">· QuestStarted</a><a class="sub" href="quests-events.html#QuestCompleted">· QuestCompleted</a><a class="sub" href="quests-events.html#ChapterCompleted">· ChapterCompleted</a><a class="sub" href="quests-events.html#CustomTaskCheck">· CustomTaskCheck</a><a class="sub" href="quests-events.html#CustomReward">· CustomReward</a><a class="sub" href="quests-events.html#RewardClaimPre">· RewardClaimPre</a><a class="sub" href="quests-events.html#RewardItemGrant">· RewardItemGrant</a><a class="sub" href="quests-events.html#LootCrateOpen">· LootCrateOpen</a><h4>com.levviata.reflib.api</h4><a class="" href="reflib.html#ReflibApi">ReflibApi</a><a class="" href="reflib.html#ReflibProjects">ReflibProjects</a><a class="" href="reflib.html#Integrations">Integrations</a><a class="" href="reflib.html#Teams">Teams</a><a class="" href="reflib.html#TeamProvider">TeamProvider</a><a class="" href="reflib.html#ReflibChannel">ReflibChannel</a><a class="" href="reflib.html#MessageLimit">MessageLimit</a><a class="" href="reflib.html#DataNode">DataNode</a><a class="" href="reflib.html#Snbt">Snbt</a><a class="" href="reflib.html#DataFiles">DataFiles</a><a class="" href="reflib.html#DataUpgrader">DataUpgrader</a><a class="" href="reflib.html#NbtBridge">NbtBridge</a><a class="" href="reflib.html#SuppliedAssets">SuppliedAssets</a><a class="" href="reflib.html#DirtyTracker">DirtyTracker</a></aside><main>
+<h1>GroovyScript guide</h1>
+<p class="lead">How to use the quest API and events from <a href="https://github.com/CleanroomMC/GroovyScript">GroovyScript</a> files.</p>
+
+<div class="warn"><b>What this repository contains</b>
+The repository has <b>no GroovyScript-specific code</b>: no compat class, no <code>mods.referredquests</code> bridge. The README and changelog list the
+custom task API as usable from "mods and GroovyScript" because <code>QuestApi</code> and <code>QuestEvents</code> are plain public Java classes that Groovy can import
+and call directly. This page documents that route. The GroovyScript calls themselves (<code>eventManager</code>, loader names) belong to GroovyScript — check
+your installed GroovyScript version's documentation if a signature differs.</div>
+
+<h2>1 · Import the classes</h2>
+<pre><code><span class="kw">import</span> com.levviata.reflibquests.api.<span class="ty">QuestApi</span>
+<span class="kw">import</span> com.levviata.reflibquests.api.<span class="ty">QuestEvents</span>
+<span class="kw">import</span> net.minecraft.entity.player.<span class="ty">EntityPlayerMP</span></code></pre>
+
+<h2>2 · Listen to events</h2>
+<p>GroovyScript exposes the Forge bus through its event manager; a closure whose first parameter is typed with the event class is registered for that event.
+Put listener registration in a script that runs on the <b>server</b> (<code>postInit</code> or <code>preInit</code>, as your pack organizes it).</p>
+<pre><code>eventManager.listen { <span class="ty">QuestEvents</span>.<span class="ty">QuestCompleted</span> event -&gt;
+    log.info(<span <span class="kw">class</span>="str">"Team ${event.teamId} completed ${event.questId}"</span>)
+}</code></pre>
+
+<h3>Cancelable events</h3>
+<pre><code><span class="cm">// Block every claim of a command reward unless the claimer is an operator</span>
+eventManager.listen { <span class="ty">QuestEvents</span>.<span class="ty">RewardClaimPre</span> event -&gt;
+    <span class="kw">def</span> r = event.reward
+    <span class="kw">if</span> (r.type() == <span <span class="kw">class</span>="str">"command"</span> &amp;&amp; !event.player.canUseCommand(2, <span <span class="kw">class</span>="str">""</span>)) {
+        event.setCanceled(true)
+    }
+}</code></pre>
+
+<h3>Changing what an item reward gives</h3>
+<pre><code>eventManager.listen { <span class="ty">QuestEvents</span>.<span class="ty">RewardItemGrant</span> event -&gt;
+    <span class="kw">def</span> stack = event.stack
+    <span class="kw">if</span> (stack.item == item(<span <span class="kw">class</span>="str">'minecraft:diamond'</span>).item) {
+        <span class="kw">def</span> bigger = stack.copy()
+        bigger.setCount(stack.count + 1)
+        event.setStack(bigger)
+    }
+}</code></pre>
+
+<h2>3 · Drive custom tasks</h2>
+<h3>Push from a game event</h3>
+<pre><code>eventManager.listen { net.minecraftforge.event.entity.living.<span class="ty">LivingDeathEvent</span> event -&gt;
+    <span class="kw">def</span> killer = event.source.trueSource
+    <span class="kw">if</span> (killer instanceof <span class="ty">EntityPlayerMP</span> &amp;&amp; event.entity instanceof net.minecraft.entity.monster.<span class="ty">EntityZombie</span>) {
+        <span class="ty">QuestApi</span>.addProgress(killer, <span <span class="kw">class</span>="str">"zombie_slayer"</span>, 1)
+    }
+}</code></pre>
+<h3>Report state when the quest mod asks</h3>
+<pre><code>eventManager.listen { <span class="ty">QuestEvents</span>.<span class="ty">CustomTaskCheck</span> event -&gt;
+    <span class="kw">if</span> (event.taskId != <span <span class="kw">class</span>="str">"full_health"</span>) <span class="kw">return</span>
+    <span class="kw">if</span> (event.player.health &gt;= 20) event.setProgress(event.maxProgress)
+}</code></pre>
+<h3>Custom rewards</h3>
+<pre><code>eventManager.listen { <span class="ty">QuestEvents</span>.<span class="ty">CustomReward</span> event -&gt;
+    switch (event.rewardId) {
+        case <span <span class="kw">class</span>="str">"heal_me"</span>:
+            event.player.heal(20)
+            break
+        case <span <span class="kw">class</span>="str">"xp_boost"</span>:
+            event.player.addExperienceLevel(5)
+            break
+    }
+}</code></pre>
+
+<h2>Property-style access</h2>
+<p>Groovy turns <code>getX()</code> into <code>.x</code>, so these are equivalent:</p>
+<table><tr><th>Java</th><th>Groovy</th></tr><tr><td><code>event.getTeamId()</code></td><td><code>event.teamId</code></td></tr><tr><td><code>event.getTaskId()</code></td><td><code>event.taskId</code></td></tr><tr><td><code>event.getNewValue()</code></td><td><code>event.newValue</code></td></tr><tr><td><code>event.getMaxProgress()</code></td><td><code>event.maxProgress</code></td></tr><tr><td><code>event.getReward().type()</code></td><td><code>event.reward.type()</code> — <code>Reward</code> is a Java record, its accessors are not getters</td></tr><tr><td><code>event.setCanceled(true)</code></td><td><code>event.canceled = true</code> or <code>event.setCanceled(true)</code></td></tr></table>
+
+<h2>Pitfalls</h2>
+<ul>
+<li><b>Server side only.</b> Events and <code>QuestApi</code> run on the server. A client-only script never sees them.</li>
+<li><b>Task ids, not titles.</b> <code>taskId</code> is the id from the editor and must belong to a task of type <code>custom</code>.</li>
+<li><b>Progress only goes up.</b> The engine keeps <code>max(stored, new)</code>. You cannot reset or lower a custom task from a script; use <code>/rquests change_progress reset</code> for that.</li>
+<li><b>Return value.</b> <code>setProgress</code>/<code>addProgress</code> return <code>false</code> when the quest is locked, completed or progression is paused; <code>true</code> still allows the engine to ignore a non-increasing value or an out-of-order sequential task.</li>
+<li><b>Hot path.</b> A <code>CustomTaskCheck</code> closure runs for every player and every active custom task each detection delay. Avoid allocations and world scans inside it.</li>
+<li><b>Record accessors.</b> <code>Definitions.Reward</code> and <code>Task</code> are records: use <code>reward.id()</code>, <code>reward.type()</code>, <code>reward.params()</code>.</li>
+<li><b>Script reload.</b> Reloading scripts may register a listener twice depending on how your pack reloads; guard with your own flag if you see duplicate progress.</li>
+</ul>
+</main></div>
+<footer>Generated from the source of <a href="https://github.com/Levviata/quests">Levviata/quests</a> (branch <code>main</code>) · LGPL-2.1-only ·
+Targets Minecraft 1.12.2 (Cleanroom/Forge).</footer>
+<script src="assets/search-index.js"></script><script src="assets/search.js"></script></body></html>

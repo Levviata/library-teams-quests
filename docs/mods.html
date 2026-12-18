@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The four mods · Referred Quests API</title>
+<link rel="stylesheet" href="assets/style.css"></head><body>
+<header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav><a href="index.html" class="">Overview</a><a href="quests-api.html" class="">Quest API</a><a href="quests-events.html" class="">Events</a><a href="groovy.html" class="">GroovyScript</a><a href="reflib.html" class="">Reflib library</a><a href="mods.html" class="on">Mods</a><a href="reference.html" class="">Commands &amp; config</a></nav>
+<input id="q" type="search" placeholder="Search API…" autocomplete="off"><div id="hits"></div></header>
+<div class="layout"><aside class="side"><h4>Guide</h4><a class="" href="index.html">Overview</a><a class="" href="groovy.html">GroovyScript guide</a><a class="on" href="mods.html">The four mods</a><a class="" href="reference.html">Commands &amp; config files</a><h4>com.levviata.reflibquests.api</h4><a class="" href="quests-api.html">QuestApi</a><a class="" href="quests-events.html">QuestEvents</a><a class="sub" href="quests-events.html#base">· Base</a><a class="sub" href="quests-events.html#TaskProgress">· TaskProgress</a><a class="sub" href="quests-events.html#QuestStarted">· QuestStarted</a><a class="sub" href="quests-events.html#QuestCompleted">· QuestCompleted</a><a class="sub" href="quests-events.html#ChapterCompleted">· ChapterCompleted</a><a class="sub" href="quests-events.html#CustomTaskCheck">· CustomTaskCheck</a><a class="sub" href="quests-events.html#CustomReward">· CustomReward</a><a class="sub" href="quests-events.html#RewardClaimPre">· RewardClaimPre</a><a class="sub" href="quests-events.html#RewardItemGrant">· RewardItemGrant</a><a class="sub" href="quests-events.html#LootCrateOpen">· LootCrateOpen</a><h4>com.levviata.reflib.api</h4><a class="" href="reflib.html#ReflibApi">ReflibApi</a><a class="" href="reflib.html#ReflibProjects">ReflibProjects</a><a class="" href="reflib.html#Integrations">Integrations</a><a class="" href="reflib.html#Teams">Teams</a><a class="" href="reflib.html#TeamProvider">TeamProvider</a><a class="" href="reflib.html#ReflibChannel">ReflibChannel</a><a class="" href="reflib.html#MessageLimit">MessageLimit</a><a class="" href="reflib.html#DataNode">DataNode</a><a class="" href="reflib.html#Snbt">Snbt</a><a class="" href="reflib.html#DataFiles">DataFiles</a><a class="" href="reflib.html#DataUpgrader">DataUpgrader</a><a class="" href="reflib.html#NbtBridge">NbtBridge</a><a class="" href="reflib.html#SuppliedAssets">SuppliedAssets</a><a class="" href="reflib.html#DirtyTracker">DirtyTracker</a></aside><main>
+<h1>The four mods</h1>
+<p class="lead">All four target Minecraft 1.12.2 on Cleanroom (Forge API).</p>
+
+<h2 id="reflib">Reference Library <code>reflib</code></h2>
+<p>Root Gradle module. Provides the <a href="reflib.html">library API</a>: channel, data tree, SNBT, teams, integration registry, supplied assets, request limits. Needed by the others
+(<code>required-after:reflib</code>).</p>
+
+<h2 id="reflibquests">Referred Quests <code>reflibquests</code> <small>1.2.0</small></h2>
+<p>The quest book. Declared with <code>dependencies = "required-after:reflib"</code>. Highlights:</p>
+<ul>
+<li>Task types: item (Item List, NBT Mode, Ignore Damage/Metadata), fluid, Forge Energy, XP, checkmark, advancement, kill, location, dimension, biome, structure (vanilla + HBM NTM:CE), observation, interaction, stat, stage, <b>custom</b>.</li>
+<li>Rewards: item, choice, random, loot, all-table, command, XP, XP levels, stage, <b>custom</b>, and more.</li>
+<li>Task Screens (1×1 … 7×7), loot crates, in-game editor with undo/redo, theming, FTB Quests / BetterQuesting import &amp; export.</li>
+<li>Public API: <a href="quests-api.html">QuestApi</a> and <a href="quests-events.html">QuestEvents</a>. Optional Game Stages support; compatible with FTB Library teams.</li>
+<li>Command <code>/rquests</code> (alias <code>/rq</code>) — see <a href="reference.html#rquests">commands</a>.</li>
+</ul>
+
+<h2 id="reflibteams">Referred Teams <code>reflibteams</code> <small>1.1.0</small></h2>
+<p><code>required-after:reflib</code>, <code>acceptableRemoteVersions = "*"</code>. Installs <code>PartyTeamProvider</code> through <code>Teams.install(...)</code>, so quests, progress and rewards are shared by a party.
+Command <code>/rteam</code> (alias <code>/party</code>); config <code>maxMembers</code> (2–64, default 8). Use FTB Library instead if you already run it — Referred Quests supports both.</p>
+
+<h2 id="reflibdebug">Reflib Debug Control <code>reflibdebug</code> <small>0.1.0</small></h2>
+<p><b>Client-only</b> (<code>clientSideOnly = true</code>, <code>acceptableRemoteVersions = "*"</code>). A developer tool. On start it opens a token-protected control port on
+<code>127.0.0.1</code> (first free port in 47100–47199) and writes the port and a random token to <code>reflibdebug.port</code> in the game directory. A script sends one line
+<code>&lt;token&gt; &lt;verb&gt; …</code> per connection; verbs include <code>ping</code>, <code>status</code>, <code>shot</code> (screenshot), <code>move</code>/<code>click</code>/<code>wheel</code> (mouse),
+<code>key</code>/<code>type</code>/<code>press</code> (keyboard), <code>chat</code>, <code>worlds</code>/<code>openworld</code>, <code>resize</code> and <code>gui</code>. It only listens on loopback, but it is not meant for player installs.</p>
+
+<table><tr><th>Mod</th><th>Id</th><th>Side</th><th>Depends on</th></tr>
+<tr><td>Reference Library</td><td><code>reflib</code></td><td>both</td><td>—</td></tr>
+<tr><td>Referred Quests</td><td><code>reflibquests</code></td><td>both</td><td><code>required-after:reflib</code></td></tr>
+<tr><td>Referred Teams</td><td><code>reflibteams</code></td><td>server logic, any client</td><td><code>required-after:reflib</code></td></tr>
+<tr><td>Reflib Debug Control</td><td><code>reflibdebug</code></td><td>client only</td><td>—</td></tr></table>
+</main></div>
+<footer>Generated from the source of <a href="https://github.com/Levviata/quests">Levviata/quests</a> (branch <code>main</code>) · LGPL-2.1-only ·
+Targets Minecraft 1.12.2 (Cleanroom/Forge).</footer>
+<script src="assets/search-index.js"></script><script src="assets/search.js"></script></body></html>

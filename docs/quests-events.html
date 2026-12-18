@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuestEvents · Referred Quests API</title>
+<link rel="stylesheet" href="assets/style.css"></head><body>
+<header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav><a href="index.html" class="">Overview</a><a href="quests-api.html" class="">Quest API</a><a href="quests-events.html" class="on">Events</a><a href="groovy.html" class="">GroovyScript</a><a href="reflib.html" class="">Reflib library</a><a href="mods.html" class="">Mods</a><a href="reference.html" class="">Commands &amp; config</a></nav>
+<input id="q" type="search" placeholder="Search API…" autocomplete="off"><div id="hits"></div></header>
+<div class="layout"><aside class="side"><h4>Guide</h4><a class="" href="index.html">Overview</a><a class="" href="groovy.html">GroovyScript guide</a><a class="" href="mods.html">The four mods</a><a class="" href="reference.html">Commands &amp; config files</a><h4>com.levviata.reflibquests.api</h4><a class="" href="quests-api.html">QuestApi</a><a class="on" href="quests-events.html">QuestEvents</a><a class="sub" href="quests-events.html#base">· Base</a><a class="sub" href="quests-events.html#TaskProgress">· TaskProgress</a><a class="sub" href="quests-events.html#QuestStarted">· QuestStarted</a><a class="sub" href="quests-events.html#QuestCompleted">· QuestCompleted</a><a class="sub" href="quests-events.html#ChapterCompleted">· ChapterCompleted</a><a class="sub" href="quests-events.html#CustomTaskCheck">· CustomTaskCheck</a><a class="sub" href="quests-events.html#CustomReward">· CustomReward</a><a class="sub" href="quests-events.html#RewardClaimPre">· RewardClaimPre</a><a class="sub" href="quests-events.html#RewardItemGrant">· RewardItemGrant</a><a class="sub" href="quests-events.html#LootCrateOpen">· LootCrateOpen</a><h4>com.levviata.reflib.api</h4><a class="" href="reflib.html#ReflibApi">ReflibApi</a><a class="" href="reflib.html#ReflibProjects">ReflibProjects</a><a class="" href="reflib.html#Integrations">Integrations</a><a class="" href="reflib.html#Teams">Teams</a><a class="" href="reflib.html#TeamProvider">TeamProvider</a><a class="" href="reflib.html#ReflibChannel">ReflibChannel</a><a class="" href="reflib.html#MessageLimit">MessageLimit</a><a class="" href="reflib.html#DataNode">DataNode</a><a class="" href="reflib.html#Snbt">Snbt</a><a class="" href="reflib.html#DataFiles">DataFiles</a><a class="" href="reflib.html#DataUpgrader">DataUpgrader</a><a class="" href="reflib.html#NbtBridge">NbtBridge</a><a class="" href="reflib.html#SuppliedAssets">SuppliedAssets</a><a class="" href="reflib.html#DirtyTracker">DirtyTracker</a></aside><main>
+<div class="pkg">com.levviata.reflibquests.api</div>
+<h1>Class QuestEvents <a class="src" href="https://github.com/Levviata/quests/blob/main/reflibquests/src/main/java/com/levviata/reflibquests/api/QuestEvents.java">View source ↗</a></h1>
+<pre><code><span class="kw">public</span> <span class="kw">final</span> <span class="kw">class</span> <span class="ty">QuestEvents</span></code></pre>
+<p class="lead">Forge events posted by Referred Quests. Register listeners on <code>MinecraftForge.EVENT_BUS</code>. All of them are posted on the server.</p>
+
+<h2>Hierarchy</h2>
+<div class="tree">net.minecraftforge.fml.common.eventhandler.Event
+└─ QuestEvents.Base                 getTeamId()
+   ├─ TaskProgress                  not cancelable
+   ├─ QuestStarted                  not cancelable
+   ├─ QuestCompleted                not cancelable
+   ├─ ChapterCompleted              not cancelable
+   ├─ CustomTaskCheck               not cancelable, mutable (setProgress)
+   ├─ CustomReward                  not cancelable
+   ├─ RewardClaimPre                @Cancelable
+   ├─ RewardItemGrant               @Cancelable, mutable (setStack)
+   └─ LootCrateOpen                 @Cancelable</div>
+
+<h2>Summary</h2>
+<table><tr><th>Event</th><th>Fires when</th><th>Cancelable</th><th>Player</th></tr><tr><td><a href='#TaskProgress'>TaskProgress</a></td><td>A task's stored progress changed</td><td>no</td><td>no (team only)</td></tr><tr><td><a href='#QuestStarted'>QuestStarted</a></td><td>A quest started for a team</td><td>no</td><td>no</td></tr><tr><td><a href='#QuestCompleted'>QuestCompleted</a></td><td>A quest was completed</td><td>no</td><td>no</td></tr><tr><td><a href='#ChapterCompleted'>ChapterCompleted</a></td><td>A chapter was completed</td><td>no</td><td>no</td></tr><tr><td><a href='#CustomTaskCheck'>CustomTaskCheck</a></td><td>Every detection delay, per player and custom task</td><td>no</td><td>yes</td></tr><tr><td><a href='#CustomReward'>CustomReward</a></td><td>A custom reward is claimed</td><td>no</td><td>yes</td></tr><tr><td><a href='#RewardClaimPre'>RewardClaimPre</a></td><td>A claim is about to happen</td><td><b>yes</b></td><td>yes</td></tr><tr><td><a href='#RewardItemGrant'>RewardItemGrant</a></td><td>An item is about to be given</td><td><b>yes</b></td><td>yes</td></tr><tr><td><a href='#LootCrateOpen'>LootCrateOpen</a></td><td>A loot crate is right-clicked</td><td><b>yes</b></td><td>yes</td></tr></table>
+
+<h2>Order of events</h2>
+<p>Progress changes are collected by the quest engine and then posted in the order the engine produced them. For a hand-in that finishes the last task of a quest you can expect:</p>
+<pre><code><span class="ty">TaskProgress</span> -&gt; (<span class="ty">QuestStarted</span>, <span class="kw">if</span> first) -&gt; <span class="ty">QuestCompleted</span> -&gt; [auto-claim: <span class="ty">RewardClaimPre</span> -&gt; <span class="ty">RewardItemGrant</span> / <span class="ty">CustomReward</span>] -&gt; <span class="ty">ChapterCompleted</span> (<span class="kw">if</span> it finished the chapter)</code></pre>
+<div class="note"><b>Note</b>The engine returns <code>QuestCompleted</code> then <code>ChapterCompleted</code> in one list and the server posts them in that order, running auto-claim right after each <code>QuestCompleted</code>.
+So auto-claim events can come <i>before</i> <code>ChapterCompleted</code>. Treat the order as an implementation detail.</div>
+
+<h2>Registering a listener</h2>
+<pre><code><span class="kw">public</span> <span class="kw">class</span> <span class="ty">MyMod</span> {
+    @<span class="ty">Mod</span>.<span class="ty">EventHandler</span>
+    <span class="kw">public</span> <span class="kw">void</span> init(<span class="ty">FMLInitializationEvent</span> e) {
+        <span class="ty">MinecraftForge</span>.<span class="ty">EVENT_BUS</span>.register(<span class="kw">new</span> <span class="ty">QuestListener</span>());
+    }
+}
+
+<span class="kw">public</span> <span class="kw">class</span> <span class="ty">QuestListener</span> {
+    @<span class="ty">SubscribeEvent</span>
+    <span class="kw">public</span> <span class="kw">void</span> onQuest(<span class="ty">QuestEvents</span>.<span class="ty">QuestCompleted</span> e) { /* ... */ }
+}</code></pre>
+
+<section id="base"><h2>Base <span class="badge b-fixed">ABSTRACT</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">abstract</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">Base</span> <span class="kw">extends</span> net.minecraftforge.fml.common.eventhandler.<span class="ty">Event</span></code></pre>
+<p>Common parent of every quest event. It carries the <b>team</b> the event is about. Its <code>isCancelable()</code> returns <code>false</code>; the three
+subclasses annotated with <code>@Cancelable</code> override that, so only they accept <code>setCanceled(true)</code>.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr>
+<tr><td class='sig'>UUID</td><td><code>getTeamId()</code></td><td>The team's id. With the default solo provider this equals the player's UUID; with Referred Teams or FTB Library it is the party/team id.</td></tr></table>
+</section>
+<section id="TaskProgress"><h2>TaskProgress<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">TaskProgress</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>A task's stored progress changed. Posted for every change, including the one that completes the task. It does <b>not</b> carry a player — only the team.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>String</td><td><code>getTaskId()</code></td><td>Id of the task.</td></tr><tr><td class='sig'>long</td><td><code>getOldValue()</code></td><td>Progress before the change.</td></tr><tr><td class='sig'>long</td><td><code>getNewValue()</code></td><td>Progress after the change.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">TaskProgress</span>(<span class="ty">UUID</span> teamId, <span class="ty">String</span> taskId, <span class="kw">long</span> oldValue, <span class="kw">long</span> newValue)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+<h4>Example</h4><pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> onProgress(<span class="ty">QuestEvents</span>.<span class="ty">TaskProgress</span> e) {
+    <span class="kw">if</span> (e.getTaskId().equals(<span <span class="kw">class</span>="str">"zombie_slayer"</span>)) {
+        <span class="ty">System</span>.out.println(e.getOldValue() + <span <span class="kw">class</span>="str">" -&gt; "</span> + e.getNewValue());
+    }
+}</code></pre></section>
+<section id="QuestStarted"><h2>QuestStarted<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">QuestStarted</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>A quest was marked started for the team: its first task progress, or being completed/forced complete without having started.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>String</td><td><code>getQuestId()</code></td><td>Id of the quest.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">QuestStarted</span>(<span class="ty">UUID</span> teamId, <span class="ty">String</span> questId)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+</section>
+<section id="QuestCompleted"><h2>QuestCompleted<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">QuestCompleted</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>A quest was completed. Posted <i>before</i> auto-claim runs, so rewards flagged for auto-claim are claimed right after all listeners have seen the event.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>String</td><td><code>getQuestId()</code></td><td>Id of the quest.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">QuestCompleted</span>(<span class="ty">UUID</span> teamId, <span class="ty">String</span> questId)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+</section>
+<section id="ChapterCompleted"><h2>ChapterCompleted<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">ChapterCompleted</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>A chapter became complete. Only the quest that finishes the chapter reports it, not an optional quest done afterwards.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>String</td><td><code>getChapterId()</code></td><td>Id of the chapter.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">ChapterCompleted</span>(<span class="ty">UUID</span> teamId, <span class="ty">String</span> chapterId)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+</section>
+<section id="CustomTaskCheck"><h2>CustomTaskCheck<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">CustomTaskCheck</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>Posted on the server, on the main Forge event bus, <b>every detection delay</b> for each online player and each custom task they can progress. A listener recognizes its own task by <code>getTaskId()</code> and reports with <code>setProgress</code>. After the event, if the value differs from the stored one the quest mod writes it as the task's new progress.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>EntityPlayerMP</td><td><code>getPlayer()</code></td><td>The player being checked.</td></tr><tr><td class='sig'>String</td><td><code>getTaskId()</code></td><td>The custom task's id.</td></tr><tr><td class='sig'>long</td><td><code>getProgress()</code></td><td>Current progress; reflects <code>setProgress</code> calls made by earlier listeners.</td></tr><tr><td class='sig'>long</td><td><code>getMaxProgress()</code></td><td>The task's Max Progress.</td></tr><tr><td class='sig'>void</td><td><code>setProgress(long)</code></td><td>Sets the progress, clamped to <code>[0, maxProgress]</code>. Stored progress only ever rises, so a value below the stored one is ignored.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">CustomTaskCheck</span>(<span class="ty">UUID</span> teamId, <span class="ty">EntityPlayerMP</span> player, <span class="ty">String</span> taskId, <span class="kw">long</span> progress, <span class="kw">long</span> maxProgress)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+<div class='note'><b>How often?</b>Custom (and item) tasks follow the book's <b>Item Check Delay</b>; the other polled task kinds use <a href='reference.html#cadence'><code>detection_cadence.properties</code></a>. The event is only posted for tasks the team can currently progress (quest unlocked, not completed). Keep listeners cheap: they run for every player and every such task.</div><h4>Example</h4><pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> check(<span class="ty">QuestEvents</span>.<span class="ty">CustomTaskCheck</span> e) {
+    <span class="kw">if</span> (!e.getTaskId().equals(<span <span class="kw">class</span>="str">"full_health"</span>)) <span class="kw">return</span>;
+    <span class="kw">if</span> (e.getPlayer().getHealth() &gt;= 20f) {
+        e.setProgress(e.getMaxProgress()); <span class="cm">// completes the task; progress never goes back down</span>
+    }
+}</code></pre></section>
+<section id="CustomReward"><h2>CustomReward<span class="badge b-fixed">NOT CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code><span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">CustomReward</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>Posted on the server, on the main Forge event bus, when a player claims a <b>custom</b> reward. The quest mod itself does nothing for such a reward beyond marking it granted — what happens is up to your listener.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>EntityPlayerMP</td><td><code>getPlayer()</code></td><td>The claiming player.</td></tr><tr><td class='sig'>String</td><td><code>getRewardId()</code></td><td>The custom reward's id, as set in the editor.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">CustomReward</span>(<span class="ty">UUID</span> teamId, <span class="ty">EntityPlayerMP</span> player, <span class="ty">String</span> rewardId)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+<h4>Example</h4><pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> reward(<span class="ty">QuestEvents</span>.<span class="ty">CustomReward</span> e) {
+    <span class="kw">if</span> (e.getRewardId().equals(<span <span class="kw">class</span>="str">"unlock_flight"</span>)) {
+        e.getPlayer().capabilities.allowFlying = true;
+        e.getPlayer().sendPlayerAbilities();
+    }
+}</code></pre></section>
+<section id="RewardClaimPre"><h2>RewardClaimPre<span class="badge b-cancel">CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code>@<span class="ty">Cancelable</span>
+<span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">RewardClaimPre</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>Posted when a reward is about to be claimed <b>and it is certain it can be claimed</b> (ready, not claimed yet, and a choice reward already has its choice). It covers the claim button, claim all, choice rewards, auto-claiming and the claim command, and is posted <b>once per claim</b>. Rewards rolled out of a loot crate or a reward table are not claims of their own and do not post it. <b>Cancelling it refuses the claim</b> and leaves the reward unclaimed.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>EntityPlayerMP</td><td><code>getPlayer()</code></td><td>The claiming player.</td></tr><tr><td class='sig'>Definitions.Reward</td><td><code>getReward()</code></td><td>The reward: <code>id()</code>, <code>type()</code>, <code>params()</code>.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">RewardClaimPre</span>(<span class="ty">UUID</span> teamId, <span class="ty">EntityPlayerMP</span> player, <span class="ty">Reward</span> reward)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+<h4>Example</h4><pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> gate(<span class="ty">QuestEvents</span>.<span class="ty">RewardClaimPre</span> e) {
+    <span class="kw">if</span> (e.getReward().type().equals(<span <span class="kw">class</span>="str">"command"</span>) &amp;&amp; !e.getPlayer().isCreative()) {
+        e.setCanceled(true); <span class="cm">// survival players may not claim command rewards</span>
+    }
+}</code></pre></section>
+<section id="RewardItemGrant"><h2>RewardItemGrant<span class="badge b-cancel">CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code>@<span class="ty">Cancelable</span>
+<span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">RewardItemGrant</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>Posted when an item reward is about to give its item — for <b>every item given</b>, including items rolled out of a loot crate or a reward table. The count already includes the random bonus. Listeners can change what is given with <code>setStack</code>; an empty stack gives nothing. When the item type of the stack changes, an <code>only_one</code> reward is checked again against the new stack. Cancelling gives nothing and the claim fails, so the reward stays unclaimed.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>EntityPlayerMP</td><td><code>getPlayer()</code></td><td>Receiving player.</td></tr><tr><td class='sig'>Definitions.Reward</td><td><code>getReward()</code></td><td>The reward being granted.</td></tr><tr><td class='sig'>ItemStack</td><td><code>getStack()</code></td><td>The stack about to be given.</td></tr><tr><td class='sig'>void</td><td><code>setStack(ItemStack)</code></td><td>Replaces the stack. <code>null</code> becomes <code>ItemStack.EMPTY</code>, which gives nothing.</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">RewardItemGrant</span>(<span class="ty">UUID</span> teamId, <span class="ty">EntityPlayerMP</span> player, <span class="ty">Reward</span> reward, <span class="ty">ItemStack</span> stack)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+<h4>Example</h4><pre><code>@<span class="ty">SubscribeEvent</span>
+<span class="kw">public</span> <span class="kw">void</span> doubleGold(<span class="ty">QuestEvents</span>.<span class="ty">RewardItemGrant</span> e) {
+    <span class="ty">ItemStack</span> s = e.getStack();
+    <span class="kw">if</span> (s.getItem() == <span class="ty">Items</span>.<span class="ty">GOLD_INGOT</span>) {
+        <span class="ty">ItemStack</span> bigger = s.copy();
+        bigger.setCount(s.getCount() * 2);
+        e.setStack(bigger);
+    }
+}</code></pre></section>
+<section id="LootCrateOpen"><h2>LootCrateOpen<span class="badge b-cancel">CANCELABLE</span><span class="badge b-srv">SERVER</span></h2>
+<pre><code>@<span class="ty">Cancelable</span>
+<span class="kw">public</span> <span class="kw">static</span> <span class="kw">class</span> <span class="ty">QuestEvents</span>.<span class="ty">LootCrateOpen</span> <span class="kw">extends</span> <span class="ty">Base</span></code></pre>
+<p>Posted when a player right-clicks a loot crate, <b>before</b> it is used up and before anything is rolled. Cancelling keeps the crate closed and unspent.</p>
+<table><tr><th>Type</th><th>Accessor</th><th>Description</th></tr><tr><td class='sig'>EntityPlayerMP</td><td><code>getPlayer()</code></td><td>The opening player.</td></tr><tr><td class='sig'>Definitions.RewardTable</td><td><code>getTable()</code></td><td>The reward table the crate rolls on.</td></tr><tr><td class='sig'>String</td><td><code>getCrateType()</code></td><td>The loot crate type as stored on the crate item (<code>LootCrates.typeOf(table)</code>).</td></tr></table>
+<div class="member"><div class="sg"><span class="kw">public</span> <span class="ty">LootCrateOpen</span>(<span class="ty">UUID</span> teamId, <span class="ty">EntityPlayerMP</span> player, <span class="ty">RewardTable</span> table)</div><div class="bd"><p>Constructed by the quest mod. Listeners never construct it.</p></div></div>
+</section>
+</main></div>
+<footer>Generated from the source of <a href="https://github.com/Levviata/quests">Levviata/quests</a> (branch <code>main</code>) · LGPL-2.1-only ·
+Targets Minecraft 1.12.2 (Cleanroom/Forge).</footer>
+<script src="assets/search-index.js"></script><script src="assets/search.js"></script></body></html>
