@@ -53,6 +53,8 @@ dependencies {
     implementation project(':')
     runtimeOnly project(':reflibteams')
     runtimeOnly project(':reflibdebug')
+    // Reflib's classes ship inside this jar and use AssetMover, so the jar's renaming step needs to see it
+    compileOnly 'com.cleanroommc:assetmover:3.0.0'
     // Optional at runtime: only compiled against. Its public API is all we call, so nothing transitive is needed.
     // Game Stages 2.0.123, by its CurseForge project and file ids.
     compileOnly 'curse.maven:game-stages-268655:2951840'
@@ -88,6 +90,32 @@ test {
 
 tasks.withType(JavaExec).configureEach {
     systemProperty 'foundation.loadsall', 'true'
+}
+
+// Reference Library and Referred Teams ship inside this jar, so players install one mod. Players who still have the
+// standalone reflib-*.jar or reflibteams-*.jar (any version) would get Cleanroom's "duplicate mods" screen, so the
+// coremod below (StandaloneJarGuard) makes the game skip those jars. Teams is configured after this project unless
+// it is asked to go first.
+evaluationDependsOn(':reflibteams')
+
+def bundled = [rootProject, project(':reflibteams')]
+
+jar {
+    // The coremod runs before mods are identified; the marker keeps this jar's @Mod classes loading as mods too
+    manifest {
+        attributes 'FMLCorePlugin': 'com.levviata.reflibquests.core.StandaloneJarGuard',
+                   'FMLCorePluginContainsFMLMod': 'true',
+                   'ForceLoadAsMod': 'true'
+    }
+    // A path that two modules both provide fails the build instead of one silently replacing the other
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    bundled.each { p ->
+        dependsOn p.tasks.named('jar')
+        // The module jars carry mod metadata of their own; this jar's mcmod.info lists all three mods
+        from({ zipTree(p.tasks.named('jar').get().archiveFile) }) {
+            exclude 'META-INF/MANIFEST.MF', 'mcmod.info', 'pack.mcmeta'
+        }
+    }
 }
 
 // mcmod.info carries @MOD_VERSION@, filled in from the same version as the jar name.
