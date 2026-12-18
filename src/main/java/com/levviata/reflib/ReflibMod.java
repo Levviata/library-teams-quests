@@ -8,29 +8,22 @@ package com.levviata.reflib;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.io.File;
-
 import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLConstructionEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
 import com.levviata.reflib.api.ReflibApi;
-import com.levviata.reflib.api.assets.SuppliedAssets;
 import com.levviata.reflib.impl.assets.AssetsClient;
 
-@Mod(modid = "@{MOD_ID}", name = "@{MOD_NAME}", version = "@{MOD_VERSION}")
+@Mod(modid = "@{MOD_ID}", name = "@{MOD_NAME}", version = "@{MOD_VERSION}", dependencies = "required-after:assetmover")
 public class ReflibMod {
 
     public static final Logger LOGGER = LogManager.getLogger("@{MOD_NAME}");
 
     @Mod.EventHandler
     public void construct(FMLConstructionEvent event) {
-        File configDir = Loader.instance().getConfigDir();
-        File gameDir = configDir != null && configDir.getParentFile() != null ? configDir.getParentFile() : new File(".");
-        SuppliedAssets.init(gameDir);
         if (FMLCommonHandler.instance().getSide() == Side.CLIENT) {
             AssetsClient.install();
         }

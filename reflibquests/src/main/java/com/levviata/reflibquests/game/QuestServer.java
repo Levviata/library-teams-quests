@@ -26,6 +26,8 @@ import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflib.api.team.Teams;
 import com.levviata.reflibquests.ReflibQuestsMod;
 import com.levviata.reflibquests.api.QuestEvents;
+import com.levviata.reflibquests.io.BetterQuestingExporter;
+import com.levviata.reflibquests.io.BetterQuestingImporter;
 import com.levviata.reflibquests.io.BookCodec;
 import com.levviata.reflibquests.io.Gz;
 import com.levviata.reflibquests.io.IdMap;
@@ -911,6 +913,69 @@ public final class QuestServer {
             head.getStyle().setColor(ok ? TextFormatting.GREEN : TextFormatting.RED);
             sender.sendMessage(new TextComponentString("").appendSibling(head).appendSibling(new TextComponentString(detail)));
         }
+    }
+
+    private static final java.util.regex.Pattern BQ_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_-][A-Za-z0-9._-]*");
+
+    /** A folder under {@code config/reflibquests/<kind>}; the name may hold no path separators, so it cannot leave that folder. */
+    private Path bqFolder(String kind, String name) {
+        if (!BQ_NAME.matcher(name).matches() || name.contains("..")) {
+            throw new IllegalArgumentException("A folder name may hold letters, digits, '.', '_' and '-' only: " + name);
+        }
+        return configDir.toPath().resolve(kind).resolve(name);
+    }
+
+    /**
+     * {@code /rquests bq_export}: writes the open book as a Better Questing database to {@code config/reflibquests/bq-export/<name>}.
+     * It only reads the book. Returns the lines to show the sender.
+     */
+    public List<String> exportBetterQuesting(String name) {
+        List<String> out = new ArrayList<>();
+        try {
+            waitForExport();
+            Path folder = bqFolder("bq-export", name);
+            BetterQuestingExporter.Result r = BetterQuestingExporter.export(book, folder);
+            out.add("Wrote " + r.lines() + " quest lines, " + r.quests() + " quests, " + r.tasks() + " tasks and " + r.rewards() + " rewards to " + folder.toAbsolutePath().normalize());
+            out.addAll(r.problems());
+        } catch (IOException | RuntimeException ex) {
+            ReflibQuestsMod.LOGGER.error("Cannot export to Better Questing: {}", ex.getMessage(), ex);
+            out.add("Failure: " + ex.getMessage());
+        }
+        return out;
+    }
+
+    /**
+     * {@code /rquests bq_import}: replaces the open book with the Better Questing database in {@code config/reflibquests/bq-import/<name>}
+     * (a {@code DefaultQuests} folder, a folder that holds one, or a {@code DefaultQuests.json} / {@code QuestDatabase.json} file in it).
+     * The quest folder is zipped first. Progress is not read from Better Questing and stays as it is.
+     */
+    public List<String> importBetterQuesting(String name) {
+        List<String> out = new ArrayList<>();
+        try {
+            waitForExport();
+            Path source = bqFolder("bq-import", name);
+            if (!BetterQuestingImporter.applies(source)) {
+                out.add("Failure: no Better Questing database in " + source.toAbsolutePath().normalize());
+                return out;
+            }
+            UpstreamImporter.Result r = BetterQuestingImporter.load(source);
+            if (r.quests() == 0) {
+                out.addAll(r.problems());
+                out.add("Failure: the database holds no quests; nothing was changed");
+                return out;
+            }
+            if (questFolder().isDirectory()) {
+                backupFolder();
+            }
+            UpstreamExporter.export(r.book(), questFolder().toPath());
+            reload();
+            out.add("Imported " + r.quests() + " quests, " + r.tasks() + " tasks and " + r.rewards() + " rewards from " + source.toAbsolutePath().normalize());
+            out.addAll(r.problems());
+        } catch (IOException | RuntimeException ex) {
+            ReflibQuestsMod.LOGGER.error("Cannot import from Better Questing: {}", ex.getMessage(), ex);
+            out.add("Failure: " + ex.getMessage());
+        }
+        return out;
     }
 
     private String writeBook() {

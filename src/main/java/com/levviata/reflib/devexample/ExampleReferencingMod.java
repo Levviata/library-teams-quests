@@ -19,7 +19,6 @@ import net.minecraftforge.fml.common.event.FMLServerStartedEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
 import com.levviata.reflib.api.ReflibApi;
-import com.levviata.reflib.api.assets.SuppliedAssets;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflib.api.data.DataUpgrader;
 import com.levviata.reflib.api.data.NbtBridge;
@@ -52,8 +51,6 @@ public class ExampleReferencingMod {
         if (event.getSide() == Side.CLIENT) {
             ClientHook.init(channel);
         }
-
-        SuppliedAssets.declare(ID, "Reflib test assets", "dev only: made by the test setup", "reflibtestassets");
 
         Integrations.register("definitely_not_installed", "*", () -> () -> optionalIntegrationRan.set(true));
     }
@@ -115,12 +112,6 @@ public class ExampleReferencingMod {
             }
             if (channel == null) {
                 return "channel missing";
-            }
-            if (SuppliedAssets.isPresent(ID)) {
-                byte[] lang = SuppliedAssets.read("reflibtestassets", "lang/en_us.json");
-                if (lang == null || SuppliedAssets.read("minecraft", "textures/gui/should_not_leak.png") != null) {
-                    return "supplied assets read wrong";
-                }
             }
             return null;
         } catch (Throwable t) {

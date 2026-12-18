@@ -21,22 +21,20 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.api.assets.SuppliedAssets;
 
+/**
+ * Serves what AssetMover moved, with Reflib's aliases and {@code .lang} files made from the modern {@code .json} ones.
+ * AssetMover's own pack already serves the raw files; this one adds the two things it cannot.
+ */
 @SideOnly(Side.CLIENT)
-public final class SuppliedJarPack implements IResourcePack {
-
-    private final ZipAssetIndex index;
-
-    public SuppliedJarPack(ZipAssetIndex index) {
-        this.index = index;
-    }
+public final class SuppliedAssetsPack implements IResourcePack {
 
     @Override
     public InputStream getInputStream(ResourceLocation location) throws IOException {
         String domain = location.getNamespace();
-        String path = SuppliedAssets.resolveAlias(domain, location.getPath());
-        byte[] data = index.read(domain, path);
+        String path = location.getPath();
+        byte[] data = SuppliedAssets.read(domain, path);
         if (data == null && path.toLowerCase().endsWith(".lang")) {
-            byte[] json = index.read(domain, path.substring(0, path.length() - 5) + ".json");
+            byte[] json = SuppliedAssets.read(domain, path.substring(0, path.length() - 5) + ".json");
             if (json != null) {
                 data = LangJson.toLang(json);
             }
@@ -50,20 +48,17 @@ public final class SuppliedJarPack implements IResourcePack {
     @Override
     public boolean resourceExists(ResourceLocation location) {
         String domain = location.getNamespace();
-        if (!index.domains().contains(domain)) {
-            return false;
-        }
-        String path = SuppliedAssets.resolveAlias(domain, location.getPath());
-        if (index.has(domain, path)) {
-            return true;
-        }
-        return path.toLowerCase().endsWith(".lang")
-                && index.has(domain, path.substring(0, path.length() - 5) + ".json");
+        String path = location.getPath();
+        return SuppliedAssets.has(domain, path)
+                || path.toLowerCase().endsWith(".lang")
+                && SuppliedAssets.has(domain, path.substring(0, path.length() - 5) + ".json");
     }
 
     @Override
     public Set<String> getResourceDomains() {
-        return index.domains();
+        // AssetMover moves on its pack's first domain query, so ask it first, then see what arrived
+        AssetsClient.syncWithAssetMover();
+        return SuppliedAssets.domains();
     }
 
     @Override
@@ -78,6 +73,6 @@ public final class SuppliedJarPack implements IResourcePack {
 
     @Override
     public String getPackName() {
-        return "ReflibSupplied:" + index.file().getName();
+        return "ReflibSupplied";
     }
 }

@@ -31,7 +31,7 @@ import com.levviata.reflibquests.game.QuestServer;
 public class ReflibQuestsMod {
 
     public static final String ID = "reflibquests";
-    public static final String VERSION = "1.1.1";
+    public static final String VERSION = "1.2.0";
     public static final Logger LOGGER = LogManager.getLogger("reflibquests");
 
     public static final net.minecraft.item.Item QUEST_BOOK = new QuestBookItem();
@@ -47,12 +47,43 @@ public class ReflibQuestsMod {
         event.getRegistry().register(PARTIAL_BUCKET);
     }
 
+    private static java.util.List<String> manifest(String name) {
+        String resource = "/ftb-asset-manifests/" + name + ".txt";
+        try (java.io.InputStream in = ReflibQuestsMod.class.getResourceAsStream(resource)) {
+            if (in == null) {
+                throw new IllegalStateException("missing " + resource);
+            }
+            java.util.List<String> out = new java.util.ArrayList<>();
+            for (String line : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).split("\\R")) {
+                if (!line.isBlank()) {
+                    out.add(line.trim());
+                }
+            }
+            return out;
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("cannot read " + resource, ex);
+        }
+    }
+
+    /**
+     * The game's first resource reload, which is when AssetMover collects what to download, runs before pre-init,
+     * so the FTB files have to be declared while the mod is being constructed.
+     */
+    @Mod.EventHandler
+    public void construct(net.minecraftforge.fml.common.event.FMLConstructionEvent event) {
+        // Art comes from FTB's own files, fetched by AssetMover at launch; nothing of FTB's is shipped.
+        // Pinned CurseForge ids: FTB Quests 26.1.2.10 (project 289412, file 9456215), FTB Library 26.1.2.13
+        // (project 404465, file 10385223). Regenerate the manifests with tools/gen-ftb-asset-manifest.sh when changing them.
+        com.levviata.reflib.api.assets.SuppliedAssets.declareCurseForgeOptional(ID,
+                "FTB Quests 26.1.2 (art for the quest map)", "289412", "9456215", manifest("ftbquests"));
+        com.levviata.reflib.api.assets.SuppliedAssets.declareCurseForgeOptional(ID + ":ftblibrary",
+                "FTB Library 26.1.2 (GUI art)", "404465", "10385223", manifest("ftblibrary"));
+    }
+
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         ReflibProjects.register(ID, VERSION, 4);
         net.minecraftforge.oredict.OreDictionary.registerOre("book", net.minecraft.init.Items.BOOK);
-        com.levviata.reflib.api.assets.SuppliedAssets.declareOptional(ID, "FTB Quests 1.20 or newer (art for the quest map)",
-                "https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge", "ftbquests");
         com.levviata.reflibquests.net.QuestNet.init();
         com.levviata.reflibquests.game.FishingStats.init();
         MinecraftForge.EVENT_BUS.register(this);

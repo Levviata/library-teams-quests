@@ -39,7 +39,7 @@ public final class QuestCommand extends CommandBase {
 
     private static final List<String> PLAYER = List.of("list", "info", "check", "submit", "claim", "claimall", "open_book");
     private static final List<String> ADMIN = List.of("complete", "reset", "reload", "lock", "blockrewards", "problems", "export", "delete_empty_reward_tables", "generate_chapter",
-            "export_reward_table_to_chest", "import_reward_table_from_chest",
+            "export_reward_table_to_chest", "import_reward_table_from_chest", "bq_export", "bq_import",
             "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache", "held_rewards");
     /** The name {@code generate_chapter from_entire_creative_list} had before it had a form for each source; it still works, and is not listed. */
     private static final String OLD_GENERATE = "generate_chapter_with_all_items_in_game";
@@ -450,6 +450,21 @@ public final class QuestCommand extends CommandBase {
                 return;
             case "export":
                 qs.saveNow(sender);
+                return;
+            case "bq_export":
+                for (String line : qs.exportBetterQuesting(args.length > 1 ? args[1] : "DefaultQuests")) {
+                    say(sender, line);
+                }
+                return;
+            case "bq_import":
+                if (args.length < 3 || !args[2].equalsIgnoreCase("confirm")) {
+                    say(sender, "Usage: /rquests bq_import <folder in config/reflibquests/bq-import> confirm");
+                    say(sender, "This REPLACES the open quest book with the Better Questing database. The quest folder is zipped to the backups folder first.");
+                    return;
+                }
+                for (String line : qs.importBetterQuesting(args[1])) {
+                    say(sender, line);
+                }
                 return;
             case "problems":
                 say(sender, qs.inertTasks().isEmpty() ? "No inert tasks." : qs.inertTasks().size() + " inert task(s):");

@@ -36,7 +36,6 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.api.assets.SuppliedAssets;
-import com.levviata.reflib.impl.assets.ZipAssetIndex;
 
 @SideOnly(Side.CLIENT)
 final class ImageCatalog {
@@ -104,10 +103,8 @@ final class ImageCatalog {
 
             }
         }
-        for (ZipAssetIndex idx : SuppliedAssets.sources()) {
-            for (String key : idx.keys()) {
-                add("assets/", key, key, ids, out);
-            }
+        for (String key : SuppliedAssets.keys()) {
+            add("assets/", key, key, ids, out);
         }
         out.sort(Comparator.comparing((Entry e) -> !e.domain().equals("minecraft")).thenComparing(Entry::domain).thenComparing(Entry::id));
         List<Entry> result = new ArrayList<>();
