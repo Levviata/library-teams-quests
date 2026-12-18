@@ -34,7 +34,7 @@ import com.levviata.reflib.api.team.Teams;
 public class ReflibTeamsMod {
 
     public static final String ID = "reflibteams";
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "1.1.0";
     public static final Logger LOGGER = LogManager.getLogger("reflibteams");
 
     private int ticks;
