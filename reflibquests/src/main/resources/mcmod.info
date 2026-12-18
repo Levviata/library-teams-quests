@@ -1,7 +1,7 @@
 [{
 	"modid": "reflibquests",
 	"name": "Referred Quests",
-	"version": "@MOD_VERSION@",
+	"version": "1.2.0",
 	"mcversion": "1.12.2",
 	"description": "A modern quest mod for 1.12.2 Cleanroom built on Referency Library. Not affiliated with any other quest mod.",
 	"authorList": ["Levviata"],
@@ -23,7 +23,7 @@
 }, {
 	"modid": "reflibteams",
 	"name": "Referred Teams",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"mcversion": "1.12.2",
 	"description": "Party teams that depends on Reference Library. Server side only. Included in Referred Quests.",
 	"authorList": ["Levviata"],
