@@ -1,4 +1,3 @@
-
 # Referred Quests
 
 <div align="center">
@@ -10,8 +9,8 @@ A feature-rich and highly customizable quest mod for 1.12.2 Cleanroom.
 
 For teams and parties use FTB Library, this mod has compatibility with it.
 
-<details>
- <summary><h2>Features</h2></summary>
+## Features
+
   <ul>
     <li>Ecosystem
       <ul>
@@ -181,19 +180,19 @@ For teams and parties use FTB Library, this mod has compatibility with it.
     </li>
   </ul>
     "new" as in original features that only this mod has.
-</details>
+
+## Importing and Exporting
+
+Importing FTB Quest 1.12.2 and 26.1.2 quest books are supported, 26.1.2 importing will not be maintained.
+<p></p>BEFORE IMPORTING, back up your files because this is a destructive action (the format is changed to this mod's)
+<p></p>To import, put your quest book files at config/reflibquests.
+<br><br>
+<p></p> To export, run /rquests export (or /rq export) with cheats enabled. Save Now (to Server) also exports your quest book (needs Edit Mode on).
+<p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
+
+
 <details>
- <summary><h2>Importing and Exporting</h2></summary>
-    Importing FTB Quest 1.12.2 and 26.1.2 quest books are supported, 26.1.2 importing will not be maintained.
-    <p></p>BEFORE IMPORTING, back up your files because this is a destructive action (the format is changed to this mod's)
-    <p></p>To import, put your quest book files at config/reflibquests.
-    <br><br>
-    <p></p> To export, run /rquests export (or /rq export) with cheats enabled. Save Now (to Server) also exports your quest book (needs Edit Mode on).
-    <p></p> The book will be in 1.12.2 FTB Quest format (though all original features are stripped) to "config/reflibquests/quests/" or "config/reflibquests/"
-</details>
-
-
-# Referred Teams (reflibteams)
+<summary><h1>Referred Teams (reflibteams)</h1></summary>
 
 <div align="center">
   <img src="https://github.com/Levviata/library-teams-quests/blob/432315be8355029b7c6a55a9e552048f24a50813/referteams-icon.png" width="27%">
@@ -235,13 +234,17 @@ Player names autocomplete on `invite` and `kick`.
 - A file that can't be read is not touched, the server starts with no parties and says so in the log.
 - Config: `maxMembers` (default 8).
 
-# Reference Library (reflib)
+</details>
+
+<details>
+<summary><h1>Reference Library (reflib)</h1></summary>
 
 <div align="center">
   <img src="https://github.com/Levviata/library-teams-quests/blob/432315be8355029b7c6a55a9e552048f24a50813/referlib-icon.png" width="30%">
 </div>
 
 Shared infrastructure library for 1.12.2 Cleanroom reimplementations of modern mods (only reference is taken). It is the base that Referred Quests and Referred Teams are built on, and it is the one mod the others have to find first.
+</details>
 
 ## License (all)
 LGPL-2.1-only. Author: Levviata.
