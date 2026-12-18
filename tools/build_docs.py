@@ -21,8 +21,8 @@ NAV = [
 
 SIDE = [
     ("Guide", [("index.html", "Overview"), ("groovy.html", "GroovyScript guide"), ("mods.html", "The four mods"),
-               ("reference.html", "Commands &amp; config files")]),
-    ("com.levviata.reflibquests.api", [("quests-api.html", "QuestApi"), ("quests-events.html", "QuestEvents"),
+               ("reference.html", "Commands &amp; config")]),
+    ("Quests API", [("quests-api.html", "QuestApi"), ("quests-events.html", "QuestEvents"),
                                          ("quests-events.html#base", "· Base", True), ("quests-events.html#TaskProgress", "· TaskProgress", True),
                                          ("quests-events.html#QuestStarted", "· QuestStarted", True),
                                          ("quests-events.html#QuestCompleted", "· QuestCompleted", True),
@@ -32,7 +32,7 @@ SIDE = [
                                          ("quests-events.html#RewardClaimPre", "· RewardClaimPre", True),
                                          ("quests-events.html#RewardItemGrant", "· RewardItemGrant", True),
                                          ("quests-events.html#LootCrateOpen", "· LootCrateOpen", True)]),
-    ("com.levviata.reflib.api", [("reflib.html#ReflibApi", "ReflibApi"), ("reflib.html#ReflibProjects", "ReflibProjects"),
+    ("Reflib API", [("reflib.html", "Library overview"), ("reflib.html#ReflibApi", "ReflibApi"), ("reflib.html#ReflibProjects", "ReflibProjects"),
                                   ("reflib.html#Integrations", "Integrations"), ("reflib.html#Teams", "Teams"),
                                   ("reflib.html#TeamProvider", "TeamProvider"), ("reflib.html#ReflibChannel", "ReflibChannel"),
                                   ("reflib.html#MessageLimit", "MessageLimit"), ("reflib.html#DataNode", "DataNode"),
@@ -121,10 +121,11 @@ def page(fname, title, body, active=None, depth_note=""):
     doc = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{re.sub('<[^>]+>', '', title)} · Referred Quests API</title>
+<link rel="icon" type="image/png" sizes="16x16" href="assets/icon_16x16.png"><link rel="icon" type="image/png" sizes="32x32" href="assets/icon_32x32.png">
 <link rel="stylesheet" href="assets/style.css">
 <script>try{{document.documentElement.dataset.theme=localStorage.getItem("rq-theme")||"mc"}}catch(e){{document.documentElement.dataset.theme="mc"}}</script></head><body>
-<header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav>{nav}</nav>
-<input id="q" type="search" placeholder="Search API… ( / )" autocomplete="off"><button id="theme" class="mcbtn" type="button" title="Switch between the Minecraft and One Color themes">Theme: Minecraft</button><div id="hits"></div></header>
+<header class="top"><a class="brand" href="index.html"><span class="logo"></span><span class="t">Referred Quests</span><span class="s">API docs</span></a>
+<div class="grow"></div><input id="q" type="search" placeholder="Search API... ( / )" autocomplete="off"><button id="theme" class="mcbtn" type="button" title="Switch between the Minecraft and One Color themes">Theme: Minecraft</button><div id="hits"></div></header>
 <div class="layout"><aside class="side">{side}</aside><main>{body}</main></div>
 <footer>Generated from the source of <a href="{REPO}">Levviata/quests</a> (branch main) · LGPL-2.1-only · Minecraft 1.12.2 (Cleanroom/Forge)<br>
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</footer>

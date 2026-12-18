@@ -4,7 +4,7 @@
     python tools/extract_mc_textures.py [path/to/1.12.2.jar]
 
 Writes docs/assets/tex/{dirt,stone,grass_top,cobblestone,options_background,widgets}.png and
-cuts the hotbar frame out of widgets.png as hotbar.png (the window border, as in the mod). The site tints them with the mod's own
+cuts the hotbar frame (hotbar.png) and the button sprites (button.png, button_hover.png) out of widgets.png. The site tints them with the mod's own
 theme colours (reflibquests/theme/Tok.java), so no other change is needed. The textures belong to Mojang.
 """
 import os, sys, zipfile
@@ -37,6 +37,9 @@ with zipfile.ZipFile(jar) as z:
 try:
     from PIL import Image
     Image.open(os.path.join(out, "widgets.png")).convert("RGBA").crop((0, 0, 182, 22)).save(os.path.join(out, "hotbar.png"))
-    print("wrote hotbar.png")
+    w = Image.open(os.path.join(out, "widgets.png")).convert("RGBA")
+    w.crop((0, 66, 200, 86)).save(os.path.join(out, "button.png"))
+    w.crop((0, 86, 200, 106)).save(os.path.join(out, "button_hover.png"))
+    print("wrote hotbar.png, button.png, button_hover.png")
 except ImportError:
     print("Pillow missing: pip install pillow to cut hotbar.png")
