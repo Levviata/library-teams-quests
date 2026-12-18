@@ -1,7 +1,7 @@
 [{
 	"modid": "reflibteams",
 	"name": "Referred Teams",
-	"version": "@MOD_VERSION@",
+	"version": "1.0.0",
 	"mcversion": "1.12.2",
 	"description": "Party teams that depends on Reference Library. Server side only.",
 	"authorList": ["Levviata"],

@@ -1,7 +1,7 @@
 [{
 	"modid": "@{MOD_ID}",
 	"name": "@{MOD_NAME}",
-	"version": "@{MOD_VERSION}",
+	"version": "1.1.0",
 	"mcversion": "1.12.2",
 	"description": "@{MOD_DESCRIPTION}",
 	"authorList": ["@{MOD_AUTHORS}"],

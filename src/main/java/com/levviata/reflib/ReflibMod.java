@@ -17,7 +17,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import com.levviata.reflib.api.ReflibApi;
 import com.levviata.reflib.impl.assets.AssetsClient;
 
-@Mod(modid = "@{MOD_ID}", name = "@{MOD_NAME}", version = "@{MOD_VERSION}", dependencies = "required-after:assetmover")
+@Mod(modid = "@{MOD_ID}", name = "@{MOD_NAME}", version = "1.1.0", dependencies = "required-after:assetmover")
 public class ReflibMod {
 
     public static final Logger LOGGER = LogManager.getLogger("@{MOD_NAME}");
@@ -31,6 +31,6 @@ public class ReflibMod {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        LOGGER.info("Reflib {} loaded (API level {})", "@{MOD_VERSION}", ReflibApi.API_LEVEL);
+        LOGGER.info("Reflib {} loaded (API level {})", "1.1.0", ReflibApi.API_LEVEL);
     }
 }
