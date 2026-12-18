@@ -16,7 +16,7 @@ NAV = [
     ("groovy.html", "GroovyScript"),
     ("reflib.html", "Reflib library"),
     ("mods.html", "Mods"),
-    ("reference.html", "Commands &amp; config"),
+    ("reference.html", "Commands"),
 ]
 
 SIDE = [
@@ -121,12 +121,13 @@ def page(fname, title, body, active=None, depth_note=""):
     doc = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{re.sub('<[^>]+>', '', title)} · Referred Quests API</title>
-<link rel="stylesheet" href="assets/style.css"></head><body>
+<link rel="stylesheet" href="assets/style.css">
+<script>try{{document.documentElement.dataset.theme=localStorage.getItem("rq-theme")||"mc"}}catch(e){{document.documentElement.dataset.theme="mc"}}</script></head><body>
 <header class="top"><div class="brand">Referred Quests<small>API docs</small></div><nav>{nav}</nav>
-<input id="q" type="search" placeholder="Search API…" autocomplete="off"><div id="hits"></div></header>
+<input id="q" type="search" placeholder="Search API… ( / )" autocomplete="off"><button id="theme" class="mcbtn" type="button" title="Switch between the Minecraft and One Color themes">Theme: Minecraft</button><div id="hits"></div></header>
 <div class="layout"><aside class="side">{side}</aside><main>{body}</main></div>
-<footer>Generated from the source of <a href="{REPO}">Levviata/quests</a> (branch <code>main</code>) · LGPL-2.1-only ·
-Targets Minecraft 1.12.2 (Cleanroom/Forge).</footer>
+<footer>Generated from the source of <a href="{REPO}">Levviata/quests</a> (branch main) · LGPL-2.1-only · Minecraft 1.12.2 (Cleanroom/Forge)<br>
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</footer>
 <script src="assets/search-index.js"></script><script src="assets/search.js"></script></body></html>"""
     with open(os.path.join(OUT, fname), "w", encoding="utf-8") as f:
         f.write(doc)
@@ -242,7 +243,7 @@ def build_quest_api():
 <h2>Method summary</h2>
 {table(["Modifier and type", "Method", "Description"], [
     ["<code>static boolean</code>", "<a href='#setProgress'><code>setProgress(EntityPlayerMP, String, long)</code></a>", "Sets a custom task's progress, clamped to <code>[0, maxProgress]</code>."],
-    ["<code>static boolean</code>", "<a href='#addProgress'><code>addProgress(EntityPlayerMP, String, long)</code></a>", "Adds a (possibly negative) amount to the current progress."],
+    ["<code>static boolean</code>", "<a href='#addProgress'><code>addProgress(EntityPlayerMP, String, long)</code></a>", "Adds an amount to the current progress (progress never decreases)."],
     ["<code>static long</code>", "<a href='#getProgress'><code>getProgress(EntityPlayerMP, String)</code></a>", "Reads the team's progress, or 0 for an unknown task."],
 ])}
 <h2>Method details</h2>
@@ -841,6 +842,10 @@ SEARCH_JS = r"""
       return [s,e]}).filter(function(x){return x[0]>0}).sort(function(a,b){return b[0]-a[0]}).slice(0,25);
     h.innerHTML=r.length?r.map(function(x){var e=x[1];return '<a href="'+e.p+'">'+e.n.replace(/</g,'&lt;')+' <em style="opacity:.6">· '+e.k+'</em><span>'+(e.d||'').replace(/</g,'&lt;')+'</span></a>'}).join(''):'<a>No results</a>';
     h.style.display='block'}
+  var tb=document.getElementById('theme');
+  function paint(){var t=document.documentElement.dataset.theme;tb.textContent='Theme: '+(t==='flat'?'One Color':'Minecraft')}
+  tb.addEventListener('click',function(){var n=document.documentElement.dataset.theme==='flat'?'mc':'flat';document.documentElement.dataset.theme=n;try{localStorage.setItem('rq-theme',n)}catch(e){}paint()});
+  paint();
   q.addEventListener('input',run);
   q.addEventListener('focus',run);
   document.addEventListener('click',function(e){if(e.target!==q&&!h.contains(e.target))h.style.display='none'});

@@ -1,70 +1,203 @@
-:root{
-  --bg:#fff;--bg2:#f5f6f8;--bg3:#eceef2;--fg:#1c2128;--muted:#5b6573;--line:#d8dce3;
-  --accent:#2a6fb5;--accent2:#123f6e;--hdr:#1f2228;--hdrfg:#e8ebf0;
-  --code-bg:#f3f4f7;--ok:#2e7d32;--warn:#b26a00;--bad:#b3261e;
-  --kw:#a626a4;--str:#2e7d32;--cm:#7a8494;--num:#b26a00;--ty:#1565c0;
+/* Referred Quests API docs — styled after the mod's own GUI themes.
+   Token names follow reflibquests/theme/Tok.java. Two themes, like the mod:
+     data-theme="mc"   the Minecraft theme (default): dirt window, grass title bar, stone content, cobblestone separators
+     data-theme="flat" the One Color theme: flat panels, no textures
+   Textures are original 16x16 tiles drawn for this site; like the mod, they are tinted by multiplying with a colour. */
+
+@font-face{font-family:"VT323";src:url(vt323.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+
+:root,[data-theme="mc"]{
+  /* Panels (Tok: WINDOW_/HEADER_/CONTENT_/SIDEBAR_/SEPARATOR_TINT) */
+  --window-tint:#3C414D;  --header-tint:#5A8A3C;  --content-tint:#3E444E;  --sidebar-tint:#7A7A7A;  --sep-tint:#A0A4AE;
+  --window-img:url(tex/options_background.png); --header-img:url(tex/grass_top.png); --content-img:url(tex/stone.png);
+  --sidebar-img:url(tex/dirt.png); --sep-img:url(tex/cobblestone.png);
+  --tile:64px;
+  /* Controls */
+  --field-fill:#181A20; --box-border:#1B1D1E; --popup-fill:#2F343B; --text:#D8DEE9;
+  --btn-fill:#8B8B8B; --btn-hover:#7482C4; --btn-text:#FFFFFF; --btn-hover-text:#FFFFA0;
+  --btn-light:rgba(255,255,255,.55); --btn-dark:rgba(0,0,0,.45);
+  --info-fill:#2A6FB5; --info-hover:#3F8FD8; --info-rim:#123F6E; --sel-rim:#B0B0FF;
+  --panel-fill:#22252C; --header-fill:#2B2F3A;
+  --vtrue:#4EA84E; --vfalse:#D03A3A; --vchoice:#2F8BFF; --vnumber:#FFD21F; --vtext:#FFAA33; --vselector:#B06BFF; --vcolor:#26C6DA; --vinvalid:#A50000;
+  --link:#55A8FF; --muted:#9AA4B2; --heading:#FFFFFF; --shadow:#3F3F3F;
+  --kw:#FFAA00; --str:#55FF55; --cm:#AAAAAA; --num:#FF55FF; --ty:#55FFFF;
+  --frame-light:rgba(255,255,255,.38); --frame-dark:rgba(0,0,0,.5);
+  --hotbar:url(tex/hotbar.png);
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#16191e;--bg2:#1c2026;--bg3:#262b33;--fg:#dde2ea;--muted:#9aa4b2;--line:#323843;
-  --accent:#6aa9ec;--accent2:#9cc7f5;--hdr:#0f1114;--hdrfg:#e8ebf0;
-  --code-bg:#1f242b;--ok:#7bc67f;--warn:#e0a24a;--bad:#f2867f;
-  --kw:#d68de0;--str:#8fce93;--cm:#7e8896;--num:#e0a24a;--ty:#79b4f5;
-}}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:70px}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-header.top{position:sticky;top:0;z-index:20;background:var(--hdr);color:var(--hdrfg);display:flex;align-items:center;gap:16px;padding:0 20px;height:54px;border-bottom:3px solid var(--accent)}
-header.top .brand{font-weight:700;letter-spacing:.2px;color:var(--hdrfg)}
-header.top .brand small{font-weight:400;opacity:.7;margin-left:8px}
-header.top nav{display:flex;gap:4px;flex:1;overflow-x:auto}
-header.top nav a{color:var(--hdrfg);opacity:.8;padding:6px 10px;border-radius:4px;white-space:nowrap;font-size:14px}
-header.top nav a:hover,header.top nav a.on{opacity:1;background:rgba(255,255,255,.12);text-decoration:none}
-#q{width:220px;max-width:30vw;padding:6px 10px;border-radius:5px;border:1px solid #444b57;background:#1b1f25;color:#fff;font-size:14px}
-#hits{position:absolute;right:20px;top:52px;width:420px;max-width:92vw;max-height:70vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:0 0 8px 8px;box-shadow:0 12px 30px rgba(0,0,0,.25);display:none}
-#hits a{display:block;padding:7px 12px;color:var(--fg);border-bottom:1px solid var(--line);font-size:14px}
-#hits a:hover{background:var(--bg2);text-decoration:none}
-#hits a span{color:var(--muted);font-size:12px;display:block}
-.layout{display:grid;grid-template-columns:270px minmax(0,1fr);max-width:1400px;margin:0 auto}
-aside.side{position:sticky;top:54px;align-self:start;height:calc(100vh - 54px);overflow:auto;padding:18px 14px 40px;border-right:1px solid var(--line);background:var(--bg2);font-size:14px}
-aside.side h4{margin:18px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
-aside.side h4:first-child{margin-top:0}
-aside.side a{display:block;padding:3px 8px;border-radius:4px;color:var(--fg)}
-aside.side a:hover{background:var(--bg3);text-decoration:none}
-aside.side a.on{background:var(--accent);color:#fff}
-aside.side a.sub{padding-left:22px;color:var(--muted);font-size:13px}
-main{padding:28px 40px 80px;min-width:0}
-h1{font-size:30px;margin:0 0 6px}
-h2{font-size:21px;margin:36px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line)}
-h3{font-size:17px;margin:26px 0 8px}
-.pkg{color:var(--muted);font-size:13px;margin-bottom:4px;font-family:ui-monospace,Consolas,monospace}
-.lead{color:var(--muted);font-size:16px;margin:6px 0 18px}
+[data-theme="flat"]{
+  --window-img:none; --header-img:none; --content-img:none; --sidebar-img:none; --sep-img:none;
+  --window-tint:#1F2228; --header-tint:#2B2F3A; --content-tint:#22252C; --sidebar-tint:#1B1E24; --sep-tint:#3B4151;
+  --btn-fill:#23262F; --btn-hover:#3A4054; --btn-text:#D8DEE9; --btn-hover-text:#FFFFFF;
+  --btn-light:rgba(255,255,255,.06); --btn-dark:rgba(0,0,0,.35);
+  --frame-light:rgba(255,255,255,.06); --frame-dark:rgba(0,0,0,.4);
+  --shadow:transparent; --popup-fill:#2F343B;
+}
+
+*{box-sizing:border-box;image-rendering:pixelated}
+html{scroll-behavior:smooth;scroll-padding-top:84px;scrollbar-color:#6b6b6b #181a20;scrollbar-width:auto}
+body{
+  margin:0;color:var(--text);font:15px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background-color:var(--window-tint);background-image:var(--window-img);background-size:var(--tile);
+  background-blend-mode:multiply;image-rendering:pixelated;background-attachment:fixed;
+}
+a{color:var(--link);text-decoration:none}
+a:hover{color:#fff;text-decoration:underline}
+::selection{background:#2F8BFF;color:#fff}
+::-webkit-scrollbar{width:14px;height:14px}
+::-webkit-scrollbar-track{background:#181a20}
+::-webkit-scrollbar-thumb{background:#8b8b8b;border:2px solid #000;box-shadow:inset 2px 2px 0 #fff8,inset -2px -2px 0 #0006}
+
+/* The inventory-style frame the mod draws around its windows (hotbar nine-slice) */
+.frame{border:2px solid #000;box-shadow:inset 2px 2px 0 var(--frame-light),inset -2px -2px 0 var(--frame-dark)}
+
+/* ---------- Title bar: grass ---------- */
+header.top{
+  position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;height:60px;padding:0 18px;
+  background-color:var(--header-tint);background-image:var(--header-img);background-size:var(--tile);background-blend-mode:multiply;
+  border-bottom:4px solid #000;box-shadow:inset 0 -3px 0 var(--frame-dark),inset 0 3px 0 var(--frame-light);
+}
+[data-theme="flat"] header.top{background-color:var(--header-tint)}
+.brand{font:34px/1 "VT323",monospace;color:#fff;text-shadow:3px 3px 0 var(--shadow),0 0 0 #000;white-space:nowrap;display:flex;align-items:center;gap:10px;letter-spacing:.5px}
+.brand::before{content:"";width:28px;height:28px;border:2px solid #000;image-rendering:pixelated;
+  background:linear-gradient(#5A8A3C 0 34%,#866043 34% 100%);box-shadow:inset 2px 2px 0 #fff5,inset -2px -2px 0 #0006}
+.brand small{font:20px/1 "VT323",monospace;color:#ffffa0;margin-left:4px}
+header.top nav{display:flex;gap:5px;flex:1;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
+header.top nav::-webkit-scrollbar{display:none}
+header.top nav a,.mcbtn{
+  font:22px/1 "VT323",monospace;color:var(--btn-text);text-shadow:2px 2px 0 var(--shadow);white-space:nowrap;
+  padding:7px 10px 6px;background:var(--btn-fill);border:2px solid #000;cursor:pointer;
+  box-shadow:inset 2px 2px 0 var(--btn-light),inset -2px -2px 0 var(--btn-dark);
+}
+header.top nav a:hover,.mcbtn:hover{background:var(--btn-hover);color:var(--btn-hover-text);text-decoration:none}
+header.top nav a.on{background:#5a5a5a;color:#ffff55;box-shadow:inset 2px 2px 0 var(--btn-dark),inset -2px -2px 0 var(--btn-light)}
+#q{
+  width:170px;max-width:22vw;padding:6px 10px 5px;font:21px/1 "VT323",monospace;color:#fff;background:var(--field-fill);
+  border:2px solid #000;box-shadow:inset 2px 2px 0 #000a,inset -2px -2px 0 #fff3;outline:0;border-radius:0
+}
+#q:focus{box-shadow:inset 2px 2px 0 #000a,inset -2px -2px 0 #fff3,0 0 0 2px var(--sel-rim)}
+#q::placeholder{color:#8a93a3}
+#theme{font-size:20px}
+#hits{position:absolute;right:16px;top:62px;width:440px;max-width:92vw;max-height:70vh;overflow:auto;display:none;
+  background:var(--popup-fill);border:2px solid #000;box-shadow:inset 2px 2px 0 var(--frame-light),inset -2px -2px 0 var(--frame-dark),6px 6px 0 #0008}
+#hits a{display:block;padding:7px 12px;color:#fff;border-bottom:1px solid var(--box-border);font:21px/1.1 "VT323",monospace}
+#hits a:hover{background:#ffffff26;outline:2px solid var(--sel-rim);outline-offset:-2px;text-decoration:none}
+#hits a span{color:#aab3c2;font:15px/1.3 system-ui,sans-serif;display:block;margin-top:2px}
+#hits em{color:#ffd21f;font-style:normal}
+
+/* ---------- Layout ---------- */
+.layout{display:grid;grid-template-columns:280px minmax(0,1fr);max-width:1480px;margin:0 auto;gap:0;padding:18px 18px 0;align-items:start}
+
+/* Sidebar = the chapter panel: dirt, with cobblestone category separators */
+aside.side{
+  position:sticky;top:78px;height:calc(100vh - 96px);overflow:auto;padding:0 0 24px;
+  background-color:var(--sidebar-tint);background-image:var(--sidebar-img);background-size:var(--tile);background-blend-mode:multiply;
+  border:2px solid #000;box-shadow:inset 2px 2px 0 var(--frame-light),inset -2px -2px 0 var(--frame-dark);
+  font-size:14px;margin-right:16px;
+}
+[data-theme="mc"] aside.side{background-color:#9a9a9a}
+aside.side h4{
+  margin:14px 0 8px;padding:6px 12px 3px;font:18px/1.1 "VT323",monospace;color:#fff;text-shadow:2px 2px 0 var(--shadow);
+  text-transform:none;letter-spacing:0;
+  background-color:var(--sep-tint);background-image:var(--sep-img);background-size:32px;background-blend-mode:multiply;
+  border-top:2px solid #000;border-bottom:2px solid #000;
+}
+[data-theme="flat"] aside.side h4{background-color:var(--sep-tint);border-color:#576074}
+aside.side h4:first-child{margin-top:0;border-top:0}
+aside.side a{display:block;margin:2px 8px;padding:3px 10px 2px;color:#fff;font:21px/1.15 "VT323",monospace;text-shadow:2px 2px 0 var(--shadow)}
+aside.side a:hover{background:#ffffff30;text-decoration:none;outline:2px solid #ffffff55;outline-offset:-2px}
+aside.side a.on{background:#00000066;outline:2px solid var(--sel-rim);outline-offset:-2px;color:#ffff55}
+aside.side a.sub{padding-left:26px;font-size:19px;color:#e4e4e4}
+[data-theme="flat"] aside.side a{color:var(--text);text-shadow:none}
+
+/* Content = the stone area inside the window */
+main{
+  padding:30px 42px 80px;min-width:0;min-height:calc(100vh - 96px);
+  background-color:var(--content-tint);background-image:var(--content-img);background-size:var(--tile);background-blend-mode:multiply;
+  border:2px solid #000;box-shadow:inset 2px 2px 0 var(--frame-light),inset -2px -2px 0 var(--frame-dark);
+}
+main>*{position:relative}
+h1,h2,h3,h4{font-family:"VT323",monospace;color:var(--heading);text-shadow:3px 3px 0 var(--shadow);font-weight:400;letter-spacing:.3px}
+h1{font-size:52px;line-height:1;margin:0 0 10px}
+h1 small{font-size:30px;color:#ffff55}
+h2{font-size:38px;line-height:1;margin:44px 0 18px;border:0;padding:0}
+h2::after{content:"";display:block;height:10px;margin-top:8px;border:2px solid #000;
+  background-color:var(--sep-tint);background-image:var(--sep-img);background-size:32px;background-blend-mode:multiply;image-rendering:pixelated}
+h3{font-size:28px;margin:28px 0 8px;color:#ffff55}
+h4{font-size:24px;margin:18px 0 6px}
+.pkg{color:#ffaa00;font:20px/1 "VT323",monospace;margin-bottom:6px;text-shadow:2px 2px 0 var(--shadow)}
+.lead{color:#e8edf5;font-size:16.5px;margin:6px 0 20px;max-width:900px}
+p,li{max-width:980px}
+strong,b{color:#fff}
 code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:13px}
-code{background:var(--code-bg);padding:1px 5px;border-radius:4px}
-pre{background:var(--code-bg);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:12px 14px;overflow:auto;line-height:1.5}
-pre code{background:none;padding:0}
+code{background:var(--field-fill);padding:1px 6px;border:1px solid var(--box-border);color:#e6ecf5}
+pre{background:var(--field-fill);border:2px solid #000;box-shadow:inset 2px 2px 0 #000a,inset -2px -2px 0 #fff2;padding:14px 16px;overflow:auto;line-height:1.55;margin:14px 0}
+pre code{background:none;border:0;padding:0}
 .kw{color:var(--kw)}.str{color:var(--str)}.cm{color:var(--cm);font-style:italic}.num{color:var(--num)}.ty{color:var(--ty)}
-table{border-collapse:collapse;width:100%;margin:10px 0 18px;font-size:14px}
-th,td{text-align:left;padding:8px 10px;border:1px solid var(--line);vertical-align:top}
-th{background:var(--bg3);font-weight:600}
-tr:nth-child(even) td{background:var(--bg2)}
+
+/* ---------- Tables = list with cobblestone header ---------- */
+table{border-collapse:separate;border-spacing:0;width:100%;margin:12px 0 22px;font-size:14px;border:2px solid #000;background:var(--panel-fill)}
+th{
+  text-align:left;padding:8px 12px 6px;font:22px/1 "VT323",monospace;color:#fff;text-shadow:2px 2px 0 var(--shadow);letter-spacing:.3px;
+  background-color:var(--sep-tint);background-image:var(--sep-img);background-size:32px;background-blend-mode:multiply;border-bottom:2px solid #000;border-right:1px solid #0006
+}
+td{padding:8px 12px;border-bottom:1px solid var(--box-border);border-right:1px solid var(--box-border);vertical-align:top;background:var(--panel-fill)}
+tr:nth-child(even) td{background:var(--header-fill)}
+tr:last-child td{border-bottom:0}
+td:last-child,th:last-child{border-right:0}
 td.sig{font-family:ui-monospace,Consolas,monospace;font-size:13px;white-space:nowrap}
-.member{border:1px solid var(--line);border-radius:8px;margin:14px 0;overflow:hidden}
-.member>.sg{background:var(--bg3);padding:9px 14px;font-family:ui-monospace,Consolas,monospace;font-size:13.5px;overflow:auto;white-space:pre}
-.member>.bd{padding:6px 16px 12px}
-.member dl{margin:8px 0 0}.member dt{font-weight:600;font-size:13px;margin-top:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
-.member dd{margin:2px 0 0 14px}
-.badge{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;margin-left:6px;vertical-align:middle;letter-spacing:.3px}
-.b-cancel{background:var(--warn);color:#fff}.b-fixed{background:var(--muted);color:#fff}.b-srv{background:var(--accent);color:#fff}.b-cli{background:#7b4fb5;color:#fff}.b-ok{background:var(--ok);color:#fff}
-.note,.warn{border-left:4px solid var(--accent);background:var(--bg2);padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0}
-.warn{border-left-color:var(--warn)}
-.note b:first-child,.warn b:first-child{display:block;margin-bottom:2px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:16px 0}
-.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg2);color:var(--fg)}
-.card:hover{border-color:var(--accent);text-decoration:none;transform:translateY(-1px)}
-.card b{display:block;color:var(--accent);margin-bottom:4px}
-.card span{color:var(--muted);font-size:13.5px}
-.tree{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--code-bg);border:1px solid var(--line);border-radius:6px;padding:10px 14px;white-space:pre;overflow:auto}
-footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px;padding:18px 40px;max-width:1400px;margin:0 auto}
-.src{float:right;font-size:12px;font-weight:400;font-family:system-ui}
-@media(max-width:900px){.layout{grid-template-columns:1fr}aside.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 60px}#q{width:130px}}
+
+/* ---------- Members (methods) = windows with a title bar ---------- */
+.member{margin:16px 0;border:2px solid #000;background:var(--panel-fill);box-shadow:inset 2px 2px 0 var(--frame-light),inset -2px -2px 0 var(--frame-dark),4px 4px 0 #0006}
+.member>.sg{background:var(--header-fill);padding:10px 14px;font-family:ui-monospace,Consolas,monospace;font-size:13px;overflow:auto;white-space:pre;border-bottom:2px solid #000;color:#e6ecf5}
+.member>.bd{padding:6px 18px 14px}
+.member dl{margin:8px 0 0}
+.member dt{font:21px/1 "VT323",monospace;margin-top:10px;color:#ffaa00;text-shadow:2px 2px 0 var(--shadow);letter-spacing:.3px}
+.member dd{margin:3px 0 0 14px}
+
+/* ---------- Badges: value colours ---------- */
+.badge{display:inline-block;font:20px/1 "VT323",monospace;padding:3px 8px 1px;margin-left:10px;vertical-align:middle;border:2px solid #000;color:#fff;text-shadow:2px 2px 0 #0008;letter-spacing:.4px;box-shadow:inset 2px 2px 0 #fff4,inset -2px -2px 0 #0005}
+.b-cancel{background:#c07a00}.b-fixed{background:#5f6673}.b-srv{background:var(--info-fill)}.b-cli{background:#7b4fb5}.b-ok{background:var(--vtrue)}
+
+/* ---------- Notes: the mod's info box (blue) and warnings (orange) ---------- */
+.note,.warn{margin:18px 0;padding:12px 16px 12px 50px;position:relative;color:#fff;border:2px solid #000;max-width:980px}
+.note{background:var(--info-fill);box-shadow:inset 2px 2px 0 #fff4,inset -2px -2px 0 var(--info-rim);border-color:var(--info-rim);outline:2px solid #000}
+.warn{background:#8a5a00;box-shadow:inset 2px 2px 0 #fff4,inset -2px -2px 0 #3a2400;border-color:#3a2400;outline:2px solid #000}
+.note::before,.warn::before{content:"i";position:absolute;left:14px;top:14px;width:22px;height:22px;display:grid;place-items:center;
+  font:20px/1 "VT323",monospace;color:#fff;background:var(--info-hover);border:2px solid var(--info-rim);box-shadow:inset 2px 2px 0 #fff5,inset -2px -2px 0 #0004}
+.warn::before{content:"!";background:#ffaa33;border-color:#3a2400;color:#3a2400}
+.note b:first-child,.warn b:first-child{display:block;font:24px/1 "VT323",monospace;margin-bottom:4px;color:#ffff55;text-shadow:2px 2px 0 #0007}
+.note code,.warn code{background:#00000040;border-color:#0006;color:#fff}
+.note a,.warn a{color:#fff;text-decoration:underline}
+
+/* ---------- Cards = vanilla buttons ---------- */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:18px 0}
+.card{display:block;padding:14px 16px;background:var(--btn-fill);border:2px solid #000;color:#fff;
+  box-shadow:inset 2px 2px 0 var(--btn-light),inset -2px -2px 0 var(--btn-dark)}
+.card:hover{background:var(--btn-hover);text-decoration:none}
+.card b{display:block;font:28px/1 "VT323",monospace;color:#fff;text-shadow:2px 2px 0 var(--shadow);margin-bottom:6px}
+.card:hover b{color:var(--btn-hover-text)}
+.card span{color:#f0f0f0;font-size:13.5px;text-shadow:1px 1px 0 #0006}
+.card span code{background:#0004;border-color:#0004;color:#fff}
+
+.tree{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--field-fill);border:2px solid #000;box-shadow:inset 2px 2px 0 #000a,inset -2px -2px 0 #fff2;padding:12px 16px;white-space:pre;overflow:auto}
+.src{float:right;font:20px/1 "VT323",monospace;padding:5px 10px 3px;background:var(--btn-fill);border:2px solid #000;color:#fff;text-shadow:2px 2px 0 var(--shadow);margin-top:10px;
+  box-shadow:inset 2px 2px 0 var(--btn-light),inset -2px -2px 0 var(--btn-dark)}
+.src:hover{background:var(--btn-hover);color:var(--btn-hover-text);text-decoration:none}
+ul{padding-left:22px}li{margin:4px 0}
+li::marker{color:#ffaa00}
+
+footer{max-width:1480px;margin:0 auto;padding:18px 18px 30px;color:#c9d1dc;font:20px/1.3 "VT323",monospace;text-shadow:2px 2px 0 var(--shadow);text-align:center}
+footer a{color:#ffff55}
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr;padding:10px}
+  aside.side{position:static;height:auto;max-height:260px;margin:0 0 12px}
+  main{padding:20px 16px 60px}
+  #q{width:120px}.brand small{display:none}
+}
+
+/* The window border is the hotbar nine-slice (3 px edge), like the mod's Window border texture */
+[data-theme="mc"] main,[data-theme="mc"] aside.side,[data-theme="mc"] .member,[data-theme="mc"] #hits{
+  border:6px solid transparent;border-image:var(--hotbar) 3 / 6px stretch;box-shadow:none;
+}
+[data-theme="mc"] .member{box-shadow:4px 4px 0 #0006}
