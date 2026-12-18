@@ -6,11 +6,10 @@
 </div>
 
 
-A feature-rich and modern quest mod for 1.12.2 Cleanroom built on Referency Library. 
+A feature-rich and highly customizable quest mod for 1.12.2 Cleanroom.
 
 <details>
  <summary><h2>Features</h2></summary>
-    <em>from commit 22b3079e99894c2fda247203836de4eb2e34eb10 (1.0.0)</em>
   <ul>
     <li>Ecosystem
       <ul>
@@ -244,6 +243,3 @@ Shared infrastructure library for 1.12.2 Cleanroom reimplementations of modern m
 
 ## License (all)
 LGPL-2.1-only. Author: Levviata.
-
-### disclaimer
-No code, assets, or anything else proprietary and copyrighted by FTB is shipped. AssetMover downloads their assets from CurseForge on your computer and they are used in the code.
