@@ -20,7 +20,7 @@ NAV = [
 ]
 
 SIDE = [
-    ("Guide", [("index.html", "Overview"), ("groovy.html", "GroovyScript guide"), ("mods.html", "The four mods"),
+    ("Guide", [("index.html", "Overview"), ("groovy.html", "GroovyScript guide"), ("mods.html", "The three mods"),
                ("reference.html", "Commands &amp; config")]),
     ("Quests API", [("quests-api.html", "QuestApi"), ("quests-events.html", "QuestEvents"),
                                          ("quests-events.html#base", "· Base", True), ("quests-events.html#TaskProgress", "· TaskProgress", True),
@@ -138,16 +138,15 @@ Not an official Minecraft product. Not approved by or associated with Mojang or 
 def build_index():
     body = f"""
 <h1>Referred Quests — API documentation</h1>
-<p class="lead">Reference for the public Java API, the Forge events, the GroovyScript bridge and the four mods of the
-<a href="{REPO}">Levviata/quests</a> repository: <b>Reference Library</b>, <b>Referred Quests</b>, <b>Referred Teams</b> and
-<b>Reflib Debug Control</b>.</p>
+<p class="lead">Reference for the public Java API, the Forge events, the GroovyScript bridge and the three mods of the
+<a href="{REPO}">Levviata/quests</a> repository: <b>Reference Library</b>, <b>Referred Quests</b> and <b>Referred Teams</b>.</p>
 
 <div class="cards">
 <a class="card" href="quests-api.html"><b>QuestApi</b><span>Push, add and read the progress of custom tasks from code or scripts.</span></a>
 <a class="card" href="quests-events.html"><b>QuestEvents</b><span>Nine Forge events: progress, completion, custom tasks, reward claims, loot crates.</span></a>
 <a class="card" href="groovy.html"><b>GroovyScript guide</b><span>Listen to events and drive custom tasks from <code>.groovy</code> scripts.</span></a>
 <a class="card" href="reflib.html"><b>Reflib library</b><span>Network channel, data model, SNBT, teams, integrations, supplied assets.</span></a>
-<a class="card" href="mods.html"><b>The four mods</b><span>Mod ids, versions, dependencies, side and what each one does.</span></a>
+<a class="card" href="mods.html"><b>The three mods</b><span>Mod ids, versions, dependencies, side and what each one does.</span></a>
 <a class="card" href="reference.html"><b>Commands &amp; config</b><span><code>/rquests</code>, <code>/rteam</code> and every properties file.</span></a>
 </div>
 
@@ -156,7 +155,6 @@ def build_index():
     ["<code>:</code> (root)", "<code>reflib</code>", "API level 5", "Shared library every other mod depends on."],
     ["<code>:reflibquests</code>", "<code>reflibquests</code>", "1.2.0", "The quest book, tasks, rewards, GUI and the public quest API."],
     ["<code>:reflibteams</code>", "<code>reflibteams</code>", "1.1.0", "Optional party system that plugs in as the team provider."],
-    ["<code>:reflibdebug</code>", "<code>reflibdebug</code>", "0.1.0", "Client-only developer tool for driving the game."],
 ])}
 
 <h2>Packages</h2>
@@ -730,8 +728,8 @@ CH.sendToServer(new OpenBookMsg());''')
 # --------------------------------------------------------------------------- Mods
 def build_mods():
     body = f"""
-<h1>The four mods</h1>
-<p class="lead">All four target Minecraft 1.12.2 on Cleanroom (Forge API).</p>
+<h1>The three mods</h1>
+<p class="lead">All three target Minecraft 1.12.2 on Cleanroom (Forge API).</p>
 
 <h2 id="reflib">Reference Library <code>reflib</code></h2>
 <p>Root Gradle module. Provides the <a href="reflib.html">library API</a>: channel, data tree, SNBT, teams, integration registry, supplied assets, request limits. Needed by the others
@@ -751,20 +749,14 @@ def build_mods():
 <p><code>required-after:reflib</code>, <code>acceptableRemoteVersions = "*"</code>. Installs <code>PartyTeamProvider</code> through <code>Teams.install(...)</code>, so quests, progress and rewards are shared by a party.
 Command <code>/rteam</code> (alias <code>/party</code>); config <code>maxMembers</code> (2–64, default 8). Use FTB Library instead if you already run it — Referred Quests supports both.</p>
 
-<h2 id="reflibdebug">Reflib Debug Control <code>reflibdebug</code> <small>0.1.0</small></h2>
-<p><b>Client-only</b> (<code>clientSideOnly = true</code>, <code>acceptableRemoteVersions = "*"</code>). A developer tool. On start it opens a token-protected control port on
-<code>127.0.0.1</code> (first free port in 47100–47199) and writes the port and a random token to <code>reflibdebug.port</code> in the game directory. A script sends one line
-<code>&lt;token&gt; &lt;verb&gt; …</code> per connection; verbs include <code>ping</code>, <code>status</code>, <code>shot</code> (screenshot), <code>move</code>/<code>click</code>/<code>wheel</code> (mouse),
-<code>key</code>/<code>type</code>/<code>press</code> (keyboard), <code>chat</code>, <code>worlds</code>/<code>openworld</code>, <code>resize</code> and <code>gui</code>. It only listens on loopback, but it is not meant for player installs.</p>
-
 <table><tr><th>Mod</th><th>Id</th><th>Side</th><th>Depends on</th></tr>
 <tr><td>Reference Library</td><td><code>reflib</code></td><td>both</td><td>—</td></tr>
 <tr><td>Referred Quests</td><td><code>reflibquests</code></td><td>both</td><td><code>required-after:reflib</code></td></tr>
 <tr><td>Referred Teams</td><td><code>reflibteams</code></td><td>server logic, any client</td><td><code>required-after:reflib</code></td></tr>
-<tr><td>Reflib Debug Control</td><td><code>reflibdebug</code></td><td>client only</td><td>—</td></tr></table>
+</table>
 """
-    page("mods.html", "The four mods", body)
-    INDEX.append({"n": "Mods overview", "k": "guide", "p": "mods.html", "d": "reflib, reflibquests, reflibteams, reflibdebug"})
+    page("mods.html", "The three mods", body)
+    INDEX.append({"n": "Mods overview", "k": "guide", "p": "mods.html", "d": "reflib, reflibquests and reflibteams"})
 
 
 # --------------------------------------------------------------------------- Reference
