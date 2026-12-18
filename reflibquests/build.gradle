@@ -55,6 +55,9 @@ dependencies {
     runtimeOnly project(':reflibdebug')
     // Reflib's classes ship inside this jar and use AssetMover, so the jar's renaming step needs to see it
     compileOnly 'com.cleanroommc:assetmover:3.0.0'
+    // Optional at runtime: only compiled against, and only touched when FTB Library is installed.
+    // FTB Library 5.4.7.2 for 1.12.2, by its CurseForge project and file ids.
+    compileOnly 'curse.maven:ftb-library-legacy-forge-237167:2985811'
     // Optional at runtime: only compiled against. Its public API is all we call, so nothing transitive is needed.
     // Game Stages 2.0.123, by its CurseForge project and file ids.
     compileOnly 'curse.maven:game-stages-268655:2951840'

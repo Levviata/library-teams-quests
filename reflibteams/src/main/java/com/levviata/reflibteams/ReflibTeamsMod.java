@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
@@ -37,9 +38,16 @@ public class ReflibTeamsMod {
     public static final Logger LOGGER = LogManager.getLogger("reflibteams");
 
     private int ticks;
+    /** Set when FTB Library is installed. Nothing here registers, loads, saves or commands then. */
+    private boolean skipped;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        if (Loader.isModLoaded("ftblib")) {
+            skipped = true;
+            LOGGER.info("FTB Library is installed: Reflib Teams does nothing, teams come from FTB Library");
+            return;
+        }
         ReflibProjects.register(ID, VERSION, 3);
         try {
             Teams.install(new PartyTeamProvider());
@@ -57,6 +65,9 @@ public class ReflibTeamsMod {
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
+        if (skipped) {
+            return;
+        }
         PartyManager m = new PartyManager();
         Path file = file();
         if (Files.exists(file)) {
@@ -74,7 +85,9 @@ public class ReflibTeamsMod {
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
-        save();
+        if (!skipped) {
+            save();
+        }
     }
 
     static void save() {

@@ -8,6 +8,8 @@
 
 A feature-rich and highly customizable quest mod for 1.12.2 Cleanroom.
 
+For teams and parties use FTB Library, this mod has compatibility with it.
+
 <details>
  <summary><h2>Features</h2></summary>
   <ul>

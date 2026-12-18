@@ -83,6 +83,15 @@ public class ReflibQuestsMod {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         ReflibProjects.register(ID, VERSION, 4);
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("ftblib")) {
+            try {
+                // Reflib Teams does nothing in this case; the teams are the ones FTB Library has
+                com.levviata.reflibquests.ftb.FtbLibTeams.install();
+                LOGGER.info("FTB Library is installed: quest progress is shared with FTB teams");
+            } catch (IllegalStateException ex) {
+                LOGGER.error("Another mod already provides teams; FTB teams will not be used: {}", ex.getMessage());
+            }
+        }
         net.minecraftforge.oredict.OreDictionary.registerOre("book", net.minecraft.init.Items.BOOK);
         com.levviata.reflibquests.net.QuestNet.init();
         com.levviata.reflibquests.game.FishingStats.init();
